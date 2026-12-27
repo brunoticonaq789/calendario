@@ -29,14 +29,17 @@ const SAMPLE_CAL_ID = "22222222-2222-4222-8222-222222222222";
 const VALID_TOKEN = "draft_token_ai_valid_1234567890";
 const WRONG_TOKEN = "draft_token_ai_wrong_0987654321";
 
-describe("aiController (Gemini optional assistant)", () => {
+describe("aiController (Gemini optional assistant + Free Tier protection)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetRateLimitStore();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-01T12:00:00.000Z"));
     mockIsGeminiConfigured.mockReturnValue(true);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     resetRateLimitStore();
   });
 
@@ -108,7 +111,7 @@ describe("aiController (Gemini optional assistant)", () => {
     expect(mockGenerateStructuredJson).not.toHaveBeenCalled();
   });
 
-  it("generates ai_plan only for uncached goals and saves them to rule_config", async () => {
+  it("batches all pending custom goals in ONE call and excludes cached ai_plan and template_id goals", async () => {
     mockCalendarModel.findByIdWithGoals.mockResolvedValue({
       id: SAMPLE_CAL_ID,
       draft_token: VALID_TOKEN,
@@ -131,7 +134,19 @@ describe("aiController (Gemini optional assistant)", () => {
           },
         },
         {
-          id: "g-new",
+          id: "g-template",
+          area: "health",
+          title: "Correr primera carrera 10K",
+          kind: "milestone",
+          start_date: "2027-05-15",
+          end_date: null,
+          rule_config: {
+            short_label: "Carrera 10K",
+            template_id: "tpl-health-run",
+          },
+        },
+        {
+          id: "g-custom-1",
           area: "finance",
           title: "Ahorrar fondo emergencia",
           kind: "phase",
@@ -139,16 +154,31 @@ describe("aiController (Gemini optional assistant)", () => {
           end_date: "2027-03-31",
           rule_config: { short_label: "Fondo emerg." },
         },
+        {
+          id: "g-custom-2",
+          area: "career",
+          title: "Publicar guía digital",
+          kind: "milestone",
+          start_date: "2027-09-10",
+          end_date: null,
+          rule_config: { short_label: "Guía digital" },
+        },
       ],
     });
 
     mockGenerateStructuredJson.mockResolvedValue({
       plans: [
         {
-          goal_id: "g-new",
+          goal_id: "g-custom-1",
           tactics: ["Automatizar aporte", "Separar cuenta"],
           first_steps: ["Calcular 3 meses de gastos"],
           plan_b: "Reducir aporte al 50% en meses difíciles",
+        },
+        {
+          goal_id: "g-custom-2",
+          tactics: ["Definir índice", "Escribir 1 capítulo semanal"],
+          first_steps: ["Crear esquema en 30 min"],
+          plan_b: "Publicar versión corta si me atraso",
         },
       ],
     });
@@ -161,25 +191,45 @@ describe("aiController (Gemini optional assistant)", () => {
     expect(res.status).toBe(200);
     expect(res.body.fallback).toBe(false);
     expect(res.body.cached_count).toBe(1);
-    expect(res.body.generated_count).toBe(1);
-    expect(res.body.plans?.["g-cached"]).toBeDefined();
-    expect(res.body.plans?.["g-new"]?.plan_b).toContain("50%");
+    expect(res.body.skipped_template_count).toBe(1);
+    expect(res.body.generated_count).toBe(2);
+
+    // Strictly ONE Gemini call containing ONLY the 2 custom pending goals
+    expect(mockGenerateStructuredJson).toHaveBeenCalledTimes(1);
+    const callPrompt = (
+      mockGenerateStructuredJson.mock.calls[0]?.[0] as { prompt: string }
+    ).prompt;
+    expect(callPrompt).toContain("g-custom-1");
+    expect(callPrompt).toContain("g-custom-2");
+    expect(callPrompt).not.toContain("g-cached");
+    expect(callPrompt).not.toContain("g-template");
     expect(mockCalendarModel.updateWithGoals).toHaveBeenCalledTimes(1);
   });
 
-  it("enforces in-memory rate limiting cleanly with 429", async () => {
+  it("enforces 10s cooldown on rapid double-clicks with 429", async () => {
     mockIsGeminiConfigured.mockReturnValue(false);
-    for (let i = 0; i < 8; i += 1) {
-      await aiController.parseGoals(
-        { text: "Meta de prueba 2027", locale: "es" },
-        "rate-limit-ip"
-      );
-    }
-    const blocked = await aiController.parseGoals(
-      { text: "Meta bloqueada 2027", locale: "es" },
-      "rate-limit-ip"
+
+    const first = await aiController.parseGoals(
+      { text: "Meta de prueba 2027", locale: "es" },
+      "cooldown-ip"
     );
-    expect(blocked.status).toBe(429);
-    expect(blocked.body.fallback).toBe(true);
+    expect(first.status).toBe(200);
+
+    // Immediate second click inside 10s cooldown -> 429
+    vi.advanceTimersByTime(3_000);
+    const rapid = await aiController.parseGoals(
+      { text: "Meta doble clic 2027", locale: "es" },
+      "cooldown-ip"
+    );
+    expect(rapid.status).toBe(429);
+    expect(rapid.body.fallback).toBe(true);
+
+    // After 10s cooldown expires -> allowed again
+    vi.advanceTimersByTime(8_000);
+    const afterCooldown = await aiController.parseGoals(
+      { text: "Meta tras cooldown 2027", locale: "es" },
+      "cooldown-ip"
+    );
+    expect(afterCooldown.status).toBe(200);
   });
 });

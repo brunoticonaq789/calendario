@@ -96,6 +96,7 @@ export interface ActionPlanResponseBody {
   fallback: boolean;
   plans?: Record<string, AiGoalPlan>;
   cached_count?: number;
+  skipped_template_count?: number;
   generated_count?: number;
   error?: string;
   details?: unknown;
@@ -149,7 +150,12 @@ export const aiController = {
       };
     }
 
-    const limit = checkRateLimit(`parse-goals:${rateLimitKey}`, 8, 60_000);
+    const limit = checkRateLimit(
+      `parse-goals:${rateLimitKey}`,
+      8,
+      60_000,
+      10_000
+    );
     if (!limit.allowed) {
       return {
         status: 429,
@@ -248,7 +254,12 @@ export const aiController = {
       };
     }
 
-    const limit = checkRateLimit(`action-plan:${draftToken}`, 6, 60_000);
+    const limit = checkRateLimit(
+      `action-plan:${draftToken}`,
+      6,
+      60_000,
+      10_000
+    );
     if (!limit.allowed) {
       return {
         status: 429,
@@ -261,17 +272,23 @@ export const aiController = {
 
     const cachedPlans: Record<string, AiGoalPlan> = {};
     const pendingGoals: CalendarGoalDTO[] = [];
+    let skippedTemplateCount = 0;
 
     for (const g of calendar.goals) {
       const existingPlan = g.rule_config?.ai_plan;
       if (existingPlan) {
         cachedPlans[g.id] = existingPlan;
-      } else {
-        pendingGoals.push(g);
+        continue;
       }
+      // Skip curated templates to protect Gemini Free Tier quota
+      if (g.rule_config?.template_id) {
+        skippedTemplateCount += 1;
+        continue;
+      }
+      pendingGoals.push(g);
     }
 
-    // All goals already cached
+    // All goals already cached or covered by curated templates
     if (pendingGoals.length === 0) {
       return {
         status: 200,
@@ -279,6 +296,7 @@ export const aiController = {
           fallback: false,
           plans: cachedPlans,
           cached_count: Object.keys(cachedPlans).length,
+          skipped_template_count: skippedTemplateCount,
           generated_count: 0,
         },
       };
@@ -291,6 +309,7 @@ export const aiController = {
           fallback: true,
           plans: cachedPlans,
           cached_count: Object.keys(cachedPlans).length,
+          skipped_template_count: skippedTemplateCount,
           generated_count: 0,
         },
       };
@@ -329,6 +348,7 @@ export const aiController = {
           fallback: true,
           plans: cachedPlans,
           cached_count: Object.keys(cachedPlans).length,
+          skipped_template_count: skippedTemplateCount,
           generated_count: 0,
         },
       };
@@ -342,6 +362,7 @@ export const aiController = {
           fallback: true,
           plans: cachedPlans,
           cached_count: Object.keys(cachedPlans).length,
+          skipped_template_count: skippedTemplateCount,
           generated_count: 0,
         },
       };
@@ -400,6 +421,7 @@ export const aiController = {
         fallback: false,
         plans: mergedPlans,
         cached_count: Object.keys(cachedPlans).length,
+        skipped_template_count: skippedTemplateCount,
         generated_count: newPlansById.size,
       },
     };
