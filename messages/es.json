@@ -127,7 +127,45 @@
     "aiActionPlanBtn": "Personalizar tácticas con IA",
     "aiActionPlanLoading": "Personalizando…",
     "aiActionPlanOk": "Tácticas personalizadas guardadas para tu Mini Libro.",
-    "aiActionPlanFallback": "No pudimos generar tácticas con IA ahora. Tu Mini Libro usará las guías base y plantillas."
+    "aiActionPlanFallback": "No pudimos generar tácticas con IA ahora. Tu Mini Libro usará las guías base y plantillas.",
+    "previewTabCalendar": "Calendario (A3 + 12 meses)",
+    "previewTabActionBook": "Mi Plan de Acción (Mini Libro)",
+    "previewStaleBanner": "Tienes cambios pendientes. Pulsa «Actualizar vista previa» para regenerar el PDF.",
+    "previewRefreshBtn": "Actualizar vista previa",
+    "previewRefreshing": "Renderizando PDF…",
+    "previewActionBookIdleTitle": "Mini Libro «Mi Plan de Acción 2027»",
+    "previewActionBookIdleDesc": "Para mantener la página rápida, el Mini Libro solo se genera cuando haces clic aquí.",
+    "previewActionBookGenerateBtn": "Generar vista previa del Mini Libro",
+    "previewWatermarkBadge": "Vista previa con marca de agua",
+    "previewCleanBadge": "Descarga limpia desbloqueada",
+    "previewError": "No se pudo generar la vista previa PDF. Intenta actualizar nuevamente.",
+    "areaGuideLimitTip": "Recomendación: 1–2 metas por área para mantener las casillas claras y legibles."
+  },
+  "areaGuides": {
+    "health": {
+      "tip": "Prioriza energía física, movimiento sostenible y controles preventivos.",
+      "examples": "Ej.: Carrera 10K · Fuerza 3×/sem · Chequeo anual"
+    },
+    "finance": {
+      "tip": "Enfócate en ahorro automático, fondo de emergencia y orden mensual.",
+      "examples": "Ej.: Fondo Q1 · Revisión día 10 · Meta ahorro"
+    },
+    "career": {
+      "tip": "Elige entregables concretos que muevan tu proyecto o carrera.",
+      "examples": "Ej.: Lanzar v1.0 · Sprint comercial · Portafolio"
+    },
+    "relationships": {
+      "tip": "Reserva tiempo real con familia, pareja o amistades clave.",
+      "examples": "Ej.: Viaje familiar · Cena sin pantallas · Aniversario"
+    },
+    "growth": {
+      "tip": "Define hábitos de lectura, estudio o habilidades con fecha de cierre.",
+      "examples": "Ej.: Lectura 30 min · Certificación · Examen B2"
+    },
+    "creativity": {
+      "tip": "Incluye descanso reparador, desconexión digital o proyectos creativos.",
+      "examples": "Ej.: Descanso 21d · Retiro digital · Balance anual"
+    }
   },
   "shared": {
     "kicker": "Calendario compartido · 2027",

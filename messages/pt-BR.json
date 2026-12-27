@@ -127,7 +127,45 @@
     "aiActionPlanBtn": "Personalizar táticas com IA",
     "aiActionPlanLoading": "Personalizando…",
     "aiActionPlanOk": "Táticas personalizadas salvas para o seu Mini Livro.",
-    "aiActionPlanFallback": "Não foi possível gerar táticas com IA agora. Seu Mini Livro usará os guias base e modelos."
+    "aiActionPlanFallback": "Não foi possível gerar táticas com IA agora. Seu Mini Livro usará os guias base e modelos.",
+    "previewTabCalendar": "Calendário (A3 + 12 meses)",
+    "previewTabActionBook": "Meu Plano de Ação (Mini Livro)",
+    "previewStaleBanner": "Há alterações pendentes. Clique em «Atualizar prévia» para gerar o PDF novamente.",
+    "previewRefreshBtn": "Atualizar prévia",
+    "previewRefreshing": "Renderizando PDF…",
+    "previewActionBookIdleTitle": "Mini Livro «Meu Plano de Ação 2027»",
+    "previewActionBookIdleDesc": "Para manter a página rápida, o Mini Livro só é gerado quando você clicar aqui.",
+    "previewActionBookGenerateBtn": "Gerar prévia do Mini Livro",
+    "previewWatermarkBadge": "Prévia com marca d'água",
+    "previewCleanBadge": "Download limpo desbloqueado",
+    "previewError": "Não foi possível gerar a prévia do PDF. Tente atualizar novamente.",
+    "areaGuideLimitTip": "Recomendação: 1–2 metas por área para manter as células limpas e legíveis."
+  },
+  "areaGuides": {
+    "health": {
+      "tip": "Priorize energia física, movimento sustentável e exames preventivos.",
+      "examples": "Ex.: Prova 10K · Força 3×/sem · Check-up anual"
+    },
+    "finance": {
+      "tip": "Foque em poupança automática, reserva de emergência e revisão mensal.",
+      "examples": "Ex.: Reserva Q1 · Orçamento dia 10 · Meta poupança"
+    },
+    "career": {
+      "tip": "Escolha entregas concretas que avancem seu projeto ou carreira.",
+      "examples": "Ex.: Lançar v1.0 · Sprint vendas · Portfólio"
+    },
+    "relationships": {
+      "tip": "Reserve tempo real para família, parceiro(a) ou amigos próximos.",
+      "examples": "Ex.: Viagem família · Jantar sem telas · Aniversário"
+    },
+    "growth": {
+      "tip": "Defina hábitos de leitura, estudo ou certificações com prazo real.",
+      "examples": "Ex.: Leitura 30 min · Certificação · Exame B2"
+    },
+    "creativity": {
+      "tip": "Inclua sono reparador, pausas digitais ou projetos criativos.",
+      "examples": "Ex.: Sono 21d · Retiro digital · Balanço anual"
+    }
   },
   "shared": {
     "kicker": "Calendário compartilhado · 2027",

@@ -2,17 +2,32 @@ import type { Locale } from "@/models/schemas/common.schema";
 
 /**
  * Curated year mottos (single line, <= 85 characters).
+ * Covers enfoque, constancia, calma, expansión y cierre.
  */
 export const YEAR_MOTTOS: Record<Locale, readonly string[]> = {
   es: [
     "Menos promesas, más constancia visible cada día de 2027.",
     "Enfoque claro, pasos pequeños y progreso real todo el año.",
     "Un año diseñado con intención, calma y disciplina sostenible.",
+    "Priorizar lo esencial es multiplicar el valor de cada semana.",
+    "Avanza con ritmo propio: sin prisa, pero sin pausas eternas.",
+    "Expande tus capacidades con proyectos concretos y medibles.",
+    "Cuida tu energía diaria; de ahí nace toda buena ejecución.",
+    "Simplicidad en el plan, firmeza en los hábitos de cada mes.",
+    "Cierra lo que empiezas antes de abrir un nuevo compromiso.",
+    "Llega a diciembre orgulloso de lo que construiste con calma.",
   ],
   "pt-BR": [
     "Menos promessas, mais constância visível em cada dia de 2027.",
     "Foco claro, passos pequenos e progresso real o ano inteiro.",
     "Um ano desenhado com intenção, calma e disciplina sustentável.",
+    "Priorizar o essencial multiplica o valor de cada semana.",
+    "Avance no seu ritmo: sem pressa, mas sem paradas longas.",
+    "Expanda suas capacidades com projetos concretos e reais.",
+    "Cuide da energia diária; dela nasce toda boa execução.",
+    "Simplicidade no plano, firmeza nos hábitos de cada mês.",
+    "Conclua o que começou antes de abrir um novo compromisso.",
+    "Chegue em dezembro orgulhoso do que construiu com calma.",
   ],
 };
 

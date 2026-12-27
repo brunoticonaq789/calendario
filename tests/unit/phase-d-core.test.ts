@@ -73,9 +73,9 @@ describe("suggestShortLabel", () => {
 });
 
 describe("quotes", () => {
-  it("provides 3 year mottos and 2–3 phrases for all 12 months in ES and PT-BR (<= 85 chars)", () => {
+  it("provides at least 8–10 year mottos and 2–3 phrases for all 12 months in ES and PT-BR (<= 85 chars)", () => {
     for (const locale of ["es", "pt-BR"] as const) {
-      expect(YEAR_MOTTOS[locale]).toHaveLength(3);
+      expect(YEAR_MOTTOS[locale].length).toBeGreaterThanOrEqual(8);
       for (const motto of YEAR_MOTTOS[locale]) {
         expect(motto.length).toBeLessThanOrEqual(85);
       }
