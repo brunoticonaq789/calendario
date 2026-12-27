@@ -10,6 +10,11 @@ export default async function PdfPreviewPage({
 }: {
   params: Promise<{ locale: string }>;
 }) {
+  // Phase B dev inspection route — disabled in production.
+  if (process.env.NODE_ENV === "production") {
+    notFound();
+  }
+
   const { locale } = await params;
   if (!hasLocale(routing.locales, locale)) {
     notFound();

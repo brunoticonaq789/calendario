@@ -14,9 +14,19 @@ export const draftTokenSchema = z
   .min(16, "draft_token must have at least 16 characters")
   .max(128, "draft_token cannot exceed 128 characters");
 
+const optionalEmailSchema = z
+  .string()
+  .trim()
+  .email()
+  .toLowerCase()
+  .or(z.literal(""))
+  .transform((val) => (val === "" ? undefined : val))
+  .optional();
+
 export const createCalendarInputSchema = z.object({
   draft_token: draftTokenSchema.optional(),
   display_name: z.string().trim().min(1).max(120),
+  email: optionalEmailSchema,
   locale: localeSchema.default("es"),
   paper_size: paperSizeSchema.optional(),
   week_start: weekStartSchema.optional(),
@@ -29,8 +39,9 @@ export const createCalendarInputSchema = z.object({
 export type CreateCalendarInput = z.infer<typeof createCalendarInputSchema>;
 
 export const updateCalendarInputSchema = z.object({
-  draft_token: draftTokenSchema,
+  draft_token: draftTokenSchema.optional(),
   display_name: z.string().trim().min(1).max(120).optional(),
+  email: optionalEmailSchema,
   locale: localeSchema.optional(),
   paper_size: paperSizeSchema.optional(),
   week_start: weekStartSchema.optional(),

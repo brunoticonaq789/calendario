@@ -1,0 +1,115 @@
+"use client";
+
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import type { CalendarGoalInput } from "@/core/calendar-engine";
+import { getDefaultPaperSize, getDefaultWeekStart } from "@/core/paper-specs";
+import { DEFAULT_PALETTE_ID } from "@/core/palettes";
+import type {
+  Locale,
+  PaletteId,
+  PaperSize,
+  WeekStart,
+} from "@/models/schemas/common.schema";
+
+export const CALENDAR_STORAGE_KEY = "calendario-metas-2027-store";
+export const PAYMENT_BROADCAST_CHANNEL = "calendario-2027-payment";
+
+export interface CalendarStoreState {
+  display_name: string;
+  email: string;
+  locale: Locale;
+  paper_size: PaperSize;
+  week_start: WeekStart;
+  palette: PaletteId;
+  goals: CalendarGoalInput[];
+  calendarId: string | null;
+  draftToken: string | null;
+  isPremium: boolean;
+
+  setDisplayName: (name: string) => void;
+  setEmail: (email: string) => void;
+  setLocale: (locale: Locale, applyDefaults?: boolean) => void;
+  setPaperSize: (size: PaperSize) => void;
+  setWeekStart: (weekStart: WeekStart) => void;
+  setPalette: (palette: PaletteId) => void;
+  setGoals: (goals: CalendarGoalInput[]) => void;
+  addGoal: (goal: CalendarGoalInput) => void;
+  updateGoal: (id: string, patch: Partial<CalendarGoalInput>) => void;
+  removeGoal: (id: string) => void;
+  setCalendarCredentials: (input: {
+    calendarId: string;
+    draftToken: string;
+    isPremium?: boolean;
+  }) => void;
+  setIsPremium: (isPremium: boolean) => void;
+  resetDraft: (locale?: Locale) => void;
+}
+
+function getInitialState(locale: Locale = "es") {
+  return {
+    display_name: "",
+    email: "",
+    locale,
+    paper_size: getDefaultPaperSize(locale),
+    week_start: getDefaultWeekStart(locale),
+    palette: DEFAULT_PALETTE_ID,
+    goals: [] as CalendarGoalInput[],
+    calendarId: null as string | null,
+    draftToken: null as string | null,
+    isPremium: false,
+  };
+}
+
+export const useCalendarStore = create<CalendarStoreState>()(
+  persist(
+    (set) => ({
+      ...getInitialState("es"),
+
+      setDisplayName: (display_name) => set({ display_name }),
+      setEmail: (email) => set({ email }),
+      setLocale: (locale, applyDefaults = false) =>
+        set((state) => ({
+          locale,
+          ...(applyDefaults
+            ? {
+                paper_size: getDefaultPaperSize(locale),
+                week_start: getDefaultWeekStart(locale),
+              }
+            : {
+                paper_size: state.paper_size,
+                week_start: state.week_start,
+              }),
+        })),
+      setPaperSize: (paper_size) => set({ paper_size }),
+      setWeekStart: (week_start) => set({ week_start }),
+      setPalette: (palette) => set({ palette }),
+      setGoals: (goals) => set({ goals }),
+      addGoal: (goal) =>
+        set((state) => ({
+          goals: [...state.goals, goal],
+        })),
+      updateGoal: (id, patch) =>
+        set((state) => ({
+          goals: state.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
+        })),
+      removeGoal: (id) =>
+        set((state) => ({
+          goals: state.goals.filter((g) => g.id !== id),
+        })),
+      setCalendarCredentials: ({ calendarId, draftToken, isPremium }) =>
+        set((state) => ({
+          calendarId,
+          draftToken,
+          isPremium: isPremium ?? state.isPremium,
+        })),
+      setIsPremium: (isPremium) => set({ isPremium }),
+      resetDraft: (locale = "es") => set(getInitialState(locale)),
+    }),
+    {
+      name: CALENDAR_STORAGE_KEY,
+      storage: createJSONStorage(() => localStorage),
+      skipHydration: true,
+    }
+  )
+);

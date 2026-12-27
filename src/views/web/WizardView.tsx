@@ -1,0 +1,1003 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
+import type { CalendarGoalInput } from "@/core/calendar-engine";
+import { PRINT_PALETTES } from "@/core/palettes";
+import { CURATED_GOAL_TEMPLATES, type GoalTemplate } from "@/core/templates";
+import { Link, useRouter } from "@/i18n/navigation";
+import { buildHotmartCheckoutUrl } from "@/lib/hotmart";
+import {
+  LIFE_AREAS,
+  PALETTE_IDS,
+  isoDateStringSchema,
+  type LifeArea,
+  type Locale,
+  type PaletteId,
+  type PaperSize,
+  type WeekStart,
+} from "@/models/schemas/common.schema";
+import type { GoalKind } from "@/models/schemas/goal.schema";
+import {
+  CALENDAR_STORAGE_KEY,
+  PAYMENT_BROADCAST_CHANNEL,
+  useCalendarStore,
+} from "@/store/useCalendarStore";
+import { buildPdfCopy, type RawLocaleMessages } from "@/views/pdf/pdf-copy";
+
+const PdfPreviewClient = dynamic(
+  () => import("@/views/pdf/PdfPreviewClient"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[70vh] w-full items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500">
+        Preparando vista previa PDF vectorial…
+      </div>
+    ),
+  }
+);
+
+export interface WizardViewProps {
+  messages: RawLocaleMessages;
+  locale: Locale;
+  appOrigin: string;
+}
+
+interface GoalFormState {
+  editingId: string | null;
+  area: LifeArea;
+  kind: GoalKind;
+  title: string;
+  start_date: string;
+  end_date: string;
+  frequency: "weekly" | "daily" | "monthly";
+  daysOfWeek: number[];
+  dayOfMonth: number;
+}
+
+const DEFAULT_GOAL_FORM: GoalFormState = {
+  editingId: null,
+  area: "health",
+  kind: "milestone",
+  title: "",
+  start_date: "2027-02-10",
+  end_date: "2027-02-28",
+  frequency: "weekly",
+  daysOfWeek: [1, 3, 5],
+  dayOfMonth: 1,
+};
+
+function makeLocalId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `goal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
+  const t = useTranslations("wizard");
+  const tCommon = useTranslations("common");
+  const tAreas = useTranslations("areas");
+  const tKinds = useTranslations("kinds");
+  const tWeekdays = useTranslations("weekdaysShort");
+  const router = useRouter();
+
+  const store = useCalendarStore();
+  const [hydrated, setHydrated] = useState(false);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [goalForm, setGoalForm] = useState<GoalFormState>(DEFAULT_GOAL_FORM);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
+  const [openingCheckout, setOpeningCheckout] = useState(false);
+
+  // Hydrate persisted Zustand store from localStorage safely after mount
+  useEffect(() => {
+    void Promise.resolve(useCalendarStore.persist.rehydrate()).finally(() => {
+      const current = useCalendarStore.getState();
+      if (current.locale !== locale) {
+        current.setLocale(locale, false);
+      }
+      setHydrated(true);
+    });
+  }, [locale]);
+
+  // Listen for payment confirmation via BroadcastChannel AND localStorage `storage` event
+  useEffect(() => {
+    let channel: BroadcastChannel | null = null;
+    if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+      channel = new BroadcastChannel(PAYMENT_BROADCAST_CHANNEL);
+      channel.onmessage = (event: MessageEvent<{ type?: string; calendarId?: string; isPremium?: boolean }>) => {
+        if (event.data?.type === "PAYMENT_APPROVED" && event.data.isPremium) {
+          useCalendarStore.getState().setIsPremium(true);
+        }
+      };
+    }
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== CALENDAR_STORAGE_KEY || !event.newValue) return;
+      try {
+        const parsed = JSON.parse(event.newValue) as {
+          state?: { isPremium?: boolean; calendarId?: string | null };
+        };
+        if (parsed.state?.isPremium) {
+          useCalendarStore.getState().setIsPremium(true);
+        }
+      } catch {
+        // Ignore malformed storage entries
+      }
+    };
+
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      channel?.close();
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  const palette = PRINT_PALETTES[store.palette];
+  const copy = useMemo(() => buildPdfCopy(locale, messages), [locale, messages]);
+  const qrUrl = store.calendarId
+    ? `${appOrigin.replace(/\/+$/, "")}/${locale}/c/${store.calendarId}`
+    : `${appOrigin.replace(/\/+$/, "")}/${locale}/crear`;
+
+  const weekdayOrder = useMemo(
+    () =>
+      store.week_start === "monday"
+        ? [1, 2, 3, 4, 5, 6, 0]
+        : [0, 1, 2, 3, 4, 5, 6],
+    [store.week_start]
+  );
+
+  const handleLocaleSwitch = (nextLocale: Locale) => {
+    store.setLocale(nextLocale, true);
+    router.replace("/crear", { locale: nextLocale });
+  };
+
+  const handleNextStep = () => {
+    setFormError(null);
+    if (step === 1 && !store.display_name.trim()) {
+      setFormError(t("nameRequired"));
+      return;
+    }
+    setStep((prev) => (prev < 3 ? ((prev + 1) as 1 | 2 | 3) : 3));
+  };
+
+  const handleSubmitGoal = (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    const trimmedTitle = goalForm.title.trim();
+    if (!trimmedTitle) {
+      setFormError(t("goalTitleRequired"));
+      return;
+    }
+
+    if (goalForm.kind === "milestone") {
+      if (!isoDateStringSchema.safeParse(goalForm.start_date).success) {
+        setFormError(t("invalidDates"));
+        return;
+      }
+    }
+
+    if (goalForm.kind === "phase") {
+      const startOk = isoDateStringSchema.safeParse(goalForm.start_date).success;
+      const endOk = isoDateStringSchema.safeParse(goalForm.end_date).success;
+      if (!startOk || !endOk || goalForm.end_date < goalForm.start_date) {
+        setFormError(t("invalidDates"));
+        return;
+      }
+    }
+
+    const goal: CalendarGoalInput = {
+      id: goalForm.editingId ?? makeLocalId(),
+      area: goalForm.area,
+      kind: goalForm.kind,
+      title: trimmedTitle,
+      start_date: goalForm.kind === "habit" ? "2027-01-01" : goalForm.start_date,
+      end_date:
+        goalForm.kind === "milestone"
+          ? null
+          : goalForm.kind === "habit"
+            ? "2027-12-31"
+            : goalForm.end_date,
+      rule_config:
+        goalForm.kind === "habit"
+          ? goalForm.frequency === "weekly"
+            ? {
+                frequency: "weekly",
+                daysOfWeek:
+                  goalForm.daysOfWeek.length > 0 ? goalForm.daysOfWeek : [1],
+              }
+            : goalForm.frequency === "monthly"
+              ? {
+                  frequency: "monthly",
+                  dayOfMonth: Math.min(31, Math.max(1, goalForm.dayOfMonth)),
+                }
+              : { frequency: "daily" }
+          : null,
+    };
+
+    if (goalForm.editingId) {
+      store.updateGoal(goalForm.editingId, goal);
+    } else {
+      store.addGoal(goal);
+    }
+    setGoalForm(DEFAULT_GOAL_FORM);
+  };
+
+  const handleEditGoal = (goal: CalendarGoalInput) => {
+    setFormError(null);
+    setGoalForm({
+      editingId: goal.id,
+      area: goal.area,
+      kind: goal.kind,
+      title: goal.title,
+      start_date: goal.start_date ?? "2027-02-10",
+      end_date: goal.end_date ?? "2027-02-28",
+      frequency: goal.rule_config?.frequency ?? "weekly",
+      daysOfWeek: goal.rule_config?.daysOfWeek ?? [1, 3, 5],
+      dayOfMonth: goal.rule_config?.dayOfMonth ?? 1,
+    });
+  };
+
+  const handleToggleDay = (dow: number) => {
+    setGoalForm((prev) => {
+      const exists = prev.daysOfWeek.includes(dow);
+      return {
+        ...prev,
+        daysOfWeek: exists
+          ? prev.daysOfWeek.filter((d) => d !== dow)
+          : [...prev.daysOfWeek, dow].sort((a, b) => a - b),
+      };
+    });
+  };
+
+  const handleAddTemplate = (tpl: GoalTemplate) => {
+    const title = tpl.title[locale];
+    if (store.goals.some((g) => g.title === title && g.area === tpl.area)) {
+      return;
+    }
+    store.addGoal({
+      id: makeLocalId(),
+      area: tpl.area,
+      kind: tpl.kind,
+      title,
+      start_date: tpl.start_date ?? null,
+      end_date: tpl.end_date ?? null,
+      rule_config: tpl.rule_config ?? null,
+    });
+  };
+
+  const persistToServer = useCallback(async (): Promise<{
+    id: string;
+    draftToken: string;
+  } | null> => {
+    setSaveState("saving");
+    setSaveMessage(null);
+
+    const state = useCalendarStore.getState();
+    const payload = {
+      display_name: state.display_name.trim() || copy.brand,
+      email: state.email.trim() || undefined,
+      locale: state.locale,
+      paper_size: state.paper_size,
+      week_start: state.week_start,
+      theme_config: {
+        paletteId: state.palette,
+        showWeekNumbers: false,
+      },
+      goals: state.goals.map((g) => ({
+        area: g.area,
+        title: g.title,
+        kind: g.kind,
+        start_date: g.start_date ?? null,
+        end_date: g.end_date ?? null,
+        rule_config: g.rule_config ?? null,
+      })),
+    };
+
+    try {
+      if (state.calendarId && state.draftToken) {
+        const res = await fetch(
+          `/api/calendars/${encodeURIComponent(state.calendarId)}`,
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              "x-draft-token": state.draftToken,
+            },
+            body: JSON.stringify(payload),
+          }
+        );
+
+        if (res.ok) {
+          const data = (await res.json()) as {
+            id: string;
+            is_premium: boolean;
+          };
+          state.setIsPremium(data.is_premium);
+          setSaveState("saved");
+          setSaveMessage(t("savedOk"));
+          return { id: data.id, draftToken: state.draftToken };
+        }
+      }
+
+      const res = await fetch("/api/calendars", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        setSaveState("error");
+        setSaveMessage(t("saveError"));
+        return null;
+      }
+
+      const data = (await res.json()) as {
+        id: string;
+        draft_token: string;
+        is_premium: boolean;
+      };
+      state.setCalendarCredentials({
+        calendarId: data.id,
+        draftToken: data.draft_token,
+        isPremium: data.is_premium,
+      });
+      setSaveState("saved");
+      setSaveMessage(t("savedOk"));
+      return { id: data.id, draftToken: data.draft_token };
+    } catch {
+      setSaveState("error");
+      setSaveMessage(t("saveError"));
+      return null;
+    }
+  }, [copy.brand, t]);
+
+  const handleUnlockCheckout = async () => {
+    setCheckoutMessage(null);
+    setOpeningCheckout(true);
+
+    try {
+      const saved = await persistToServer();
+      if (!saved) {
+        setOpeningCheckout(false);
+        return;
+      }
+
+      const state = useCalendarStore.getState();
+      const checkoutUrl = buildHotmartCheckoutUrl({
+        locale: state.locale,
+        draftToken: saved.draftToken,
+        name: state.display_name,
+        email: state.email,
+      });
+
+      if (!checkoutUrl) {
+        setCheckoutMessage(t("checkoutMissing"));
+        setOpeningCheckout(false);
+        return;
+      }
+
+      window.open(checkoutUrl, "_blank", "noopener,noreferrer");
+      setCheckoutMessage(t("checkoutOpenedHint"));
+    } finally {
+      setOpeningCheckout(false);
+    }
+  };
+
+  if (!hydrated) {
+    return (
+      <main className="mx-auto max-w-6xl px-4 py-12 text-center text-sm text-neutral-500">
+        {t("previewLoading")}
+      </main>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#f8f6f2] pb-16">
+      <header className="border-b border-neutral-200 bg-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-2.5">
+            <span
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-xs font-bold text-white"
+              style={{ backgroundColor: palette.headerBg }}
+            >
+              27
+            </span>
+            <span className="text-sm font-bold text-neutral-900 sm:text-base">
+              {tCommon("brand")}
+            </span>
+          </Link>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleLocaleSwitch("es")}
+              className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
+                locale === "es"
+                  ? "border-emerald-800 bg-emerald-800 text-white"
+                  : "border-neutral-300 bg-white text-neutral-700"
+              }`}
+            >
+              ES
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLocaleSwitch("pt-BR")}
+              className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
+                locale === "pt-BR"
+                  ? "border-emerald-800 bg-emerald-800 text-white"
+                  : "border-neutral-300 bg-white text-neutral-700"
+              }`}
+            >
+              PT-BR
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        <div className="mb-6">
+          <h1 className="text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
+            {t("title")}
+          </h1>
+          <p className="mt-1 text-sm text-neutral-600">{t("subtitle")}</p>
+        </div>
+
+        {/* Stepper */}
+        <nav className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
+          {([1, 2, 3] as const).map((s) => {
+            const label = s === 1 ? t("step1") : s === 2 ? t("step2") : t("step3");
+            const active = step === s;
+            const completed = step > s;
+            return (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setStep(s)}
+                className={`rounded-lg border px-2 py-3 text-center text-xs font-semibold transition sm:px-4 sm:text-sm ${
+                  active
+                    ? "border-emerald-800 bg-emerald-800 text-white shadow-sm"
+                    : completed
+                      ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                      : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+
+        {store.isPremium && (
+          <div className="mb-6 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-950">
+            {t("unlockedBanner")}
+          </div>
+        )}
+
+        {formError && (
+          <div className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-800">
+            {formError}
+          </div>
+        )}
+
+        {/* STEP 1: Format & Style */}
+        {step === 1 && (
+          <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs sm:p-7">
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-neutral-800 md:col-span-2">
+                {tCommon("displayNameLabel")}
+                <input
+                  type="text"
+                  value={store.display_name}
+                  onChange={(e) => store.setDisplayName(e.target.value)}
+                  placeholder={t("namePlaceholder")}
+                  className="rounded-md border border-neutral-300 px-3 py-2.5 text-base font-normal text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+                <span className="text-xs font-normal text-neutral-500">
+                  {t("nameHint")}
+                </span>
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-neutral-800">
+                {tCommon("paperLabel")}
+                <select
+                  value={store.paper_size}
+                  onChange={(e) => store.setPaperSize(e.target.value as PaperSize)}
+                  className="rounded-md border border-neutral-300 bg-white px-3 py-2.5 text-sm font-normal text-neutral-900"
+                >
+                  <option value="letter">{tCommon("paperLetter")}</option>
+                  <option value="a4">{tCommon("paperA4")}</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm font-semibold text-neutral-800">
+                {tCommon("weekStartLabel")}
+                <select
+                  value={store.week_start}
+                  onChange={(e) => store.setWeekStart(e.target.value as WeekStart)}
+                  className="rounded-md border border-neutral-300 bg-white px-3 py-2.5 text-sm font-normal text-neutral-900"
+                >
+                  <option value="monday">{tCommon("weekStartMonday")}</option>
+                  <option value="sunday">{tCommon("weekStartSunday")}</option>
+                </select>
+              </label>
+
+              <div className="md:col-span-2">
+                <span className="block text-sm font-semibold text-neutral-800">
+                  {tCommon("paletteLabel")}
+                </span>
+                <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {PALETTE_IDS.map((id: PaletteId) => {
+                    const p = PRINT_PALETTES[id];
+                    const selected = store.palette === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => store.setPalette(id)}
+                        className={`flex items-center justify-between rounded-lg border p-4 text-left transition ${
+                          selected
+                            ? "border-emerald-800 ring-2 ring-emerald-800/20"
+                            : "border-neutral-200 hover:border-neutral-300"
+                        }`}
+                      >
+                        <div>
+                          <div className="text-sm font-bold text-neutral-900">
+                            {p.name[locale]}
+                          </div>
+                          <div className="mt-2 flex items-center gap-1.5">
+                            <span
+                              className="h-4 w-4 rounded-sm"
+                              style={{ backgroundColor: p.headerBg }}
+                            />
+                            {LIFE_AREAS.map((area) => (
+                              <span
+                                key={area}
+                                className="h-4 w-4 rounded-full"
+                                style={{ backgroundColor: p.areas[area].color }}
+                              />
+                            ))}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-8 flex justify-end">
+              <button
+                type="button"
+                onClick={handleNextStep}
+                className="rounded-md bg-emerald-800 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900"
+              >
+                {t("next")}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* STEP 2: Areas & Goals CRUD + Curated Templates */}
+        {step === 2 && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Goal Form */}
+            <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs lg:col-span-5">
+              <h2 className="text-lg font-bold text-neutral-900">
+                {goalForm.editingId ? t("editGoalTitle") : t("addGoalTitle")}
+              </h2>
+              <p className="mt-1 text-xs text-neutral-500">{t("goalsSubtitle")}</p>
+
+              <form onSubmit={handleSubmitGoal} className="mt-4 space-y-4">
+                <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                  {t("goalAreaLabel")}
+                  <select
+                    value={goalForm.area}
+                    onChange={(e) =>
+                      setGoalForm((p) => ({ ...p, area: e.target.value as LifeArea }))
+                    }
+                    className="rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-sm font-normal"
+                  >
+                    {LIFE_AREAS.map((area) => (
+                      <option key={area} value={area}>
+                        {tAreas(area)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                  {t("goalKindLabel")}
+                  <select
+                    value={goalForm.kind}
+                    onChange={(e) =>
+                      setGoalForm((p) => ({ ...p, kind: e.target.value as GoalKind }))
+                    }
+                    className="rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-sm font-normal"
+                  >
+                    <option value="milestone">{tKinds("milestone")}</option>
+                    <option value="phase">{tKinds("phase")}</option>
+                    <option value="habit">{tKinds("habit")}</option>
+                  </select>
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                  {t("goalTitleLabel")}
+                  <input
+                    type="text"
+                    value={goalForm.title}
+                    onChange={(e) =>
+                      setGoalForm((p) => ({ ...p, title: e.target.value }))
+                    }
+                    placeholder={t("goalTitlePlaceholder")}
+                    maxLength={160}
+                    className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                  />
+                </label>
+
+                {(goalForm.kind === "milestone" || goalForm.kind === "phase") && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                      {t("startDateLabel")}
+                      <input
+                        type="date"
+                        min="2027-01-01"
+                        max="2027-12-31"
+                        value={goalForm.start_date}
+                        onChange={(e) =>
+                          setGoalForm((p) => ({ ...p, start_date: e.target.value }))
+                        }
+                        className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                      />
+                    </label>
+
+                    {goalForm.kind === "phase" && (
+                      <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                        {t("endDateLabel")}
+                        <input
+                          type="date"
+                          min="2027-01-01"
+                          max="2027-12-31"
+                          value={goalForm.end_date}
+                          onChange={(e) =>
+                            setGoalForm((p) => ({ ...p, end_date: e.target.value }))
+                          }
+                          className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                {goalForm.kind === "habit" && (
+                  <div className="space-y-3">
+                    <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                      {t("frequencyLabel")}
+                      <select
+                        value={goalForm.frequency}
+                        onChange={(e) =>
+                          setGoalForm((p) => ({
+                            ...p,
+                            frequency: e.target.value as "weekly" | "daily" | "monthly",
+                          }))
+                        }
+                        className="rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-sm font-normal"
+                      >
+                        <option value="weekly">{t("freqWeekly")}</option>
+                        <option value="daily">{t("freqDaily")}</option>
+                        <option value="monthly">{t("freqMonthly")}</option>
+                      </select>
+                    </label>
+
+                    {goalForm.frequency === "weekly" && (
+                      <div>
+                        <span className="text-xs font-semibold text-neutral-700">
+                          {t("daysOfWeekLabel")}
+                        </span>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {weekdayOrder.map((dow) => {
+                            const active = goalForm.daysOfWeek.includes(dow);
+                            return (
+                              <button
+                                key={dow}
+                                type="button"
+                                onClick={() => handleToggleDay(dow)}
+                                className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
+                                  active
+                                    ? "border-emerald-800 bg-emerald-800 text-white"
+                                    : "border-neutral-300 bg-white text-neutral-700"
+                                }`}
+                              >
+                                {tWeekdays(String(dow))}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {goalForm.frequency === "monthly" && (
+                      <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                        {t("dayOfMonthLabel")}
+                        <input
+                          type="number"
+                          min={1}
+                          max={31}
+                          value={goalForm.dayOfMonth}
+                          onChange={(e) =>
+                            setGoalForm((p) => ({
+                              ...p,
+                              dayOfMonth: Number(e.target.value) || 1,
+                            }))
+                          }
+                          className="w-28 rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="submit"
+                    className="rounded-md bg-emerald-800 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-900"
+                  >
+                    {goalForm.editingId ? t("saveGoal") : t("addGoal")}
+                  </button>
+                  {goalForm.editingId && (
+                    <button
+                      type="button"
+                      onClick={() => setGoalForm(DEFAULT_GOAL_FORM)}
+                      className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700"
+                    >
+                      {t("cancelEdit")}
+                    </button>
+                  )}
+                </div>
+              </form>
+            </section>
+
+            {/* Right column: List + Templates */}
+            <div className="space-y-6 lg:col-span-7">
+              <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-neutral-900">
+                    {t("goalsTitle")}
+                  </h2>
+                  <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-900">
+                    {t("goalCount", { count: store.goals.length })}
+                  </span>
+                </div>
+
+                {store.goals.length === 0 ? (
+                  <p className="mt-4 text-sm text-neutral-500">{t("emptyGoals")}</p>
+                ) : (
+                  <ul className="mt-4 space-y-2.5">
+                    {store.goals.map((goal) => {
+                      const visual = palette.areas[goal.area];
+                      return (
+                        <li
+                          key={goal.id}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-200 p-3"
+                          style={{
+                            borderLeftWidth: 4,
+                            borderLeftColor: visual.color,
+                          }}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2 text-xs">
+                              <span
+                                className="font-bold"
+                                style={{ color: visual.color }}
+                              >
+                                {tAreas(goal.area)}
+                              </span>
+                              <span className="text-neutral-400">·</span>
+                              <span className="text-neutral-500">
+                                {tKinds(goal.kind)}
+                              </span>
+                              {goal.start_date && (
+                                <span className="text-neutral-400">
+                                  {goal.start_date}
+                                  {goal.end_date && goal.end_date !== goal.start_date
+                                    ? ` → ${goal.end_date}`
+                                    : ""}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-0.5 truncate text-sm font-semibold text-neutral-900">
+                              {goal.title}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleEditGoal(goal)}
+                              className="rounded border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                            >
+                              {t("editGoal")}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => store.removeGoal(goal.id)}
+                              className="rounded border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                            >
+                              {t("deleteGoal")}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              {/* Curated templates */}
+              <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs">
+                <h2 className="text-base font-bold text-neutral-900">
+                  {t("templatesTitle")}
+                </h2>
+                <p className="mt-1 text-xs text-neutral-500">
+                  {t("templatesSubtitle")}
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {CURATED_GOAL_TEMPLATES.map((tpl) => {
+                    const visual = palette.areas[tpl.area];
+                    const title = tpl.title[locale];
+                    const alreadyAdded = store.goals.some(
+                      (g) => g.title === title && g.area === tpl.area
+                    );
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        disabled={alreadyAdded}
+                        onClick={() => handleAddTemplate(tpl)}
+                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                          alreadyAdded
+                            ? "cursor-default border-emerald-200 bg-emerald-50 text-emerald-800"
+                            : "border-neutral-200 bg-white text-neutral-800 hover:border-emerald-700"
+                        }`}
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: visual.color }}
+                        />
+                        <span>{title}</span>
+                        {alreadyAdded && (
+                          <span className="font-bold">✓</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="rounded-md border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
+                >
+                  {t("prev")}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextStep}
+                  className="rounded-md bg-emerald-800 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900"
+                >
+                  {t("next")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 3: Live PDF Preview + Save + Hotmart Checkout */}
+        {step === 3 && (
+          <div className="space-y-6">
+            <section className="grid grid-cols-1 gap-5 rounded-xl border border-neutral-200 bg-white p-5 shadow-xs lg:grid-cols-12">
+              <div className="space-y-3 lg:col-span-6">
+                <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                  {t("emailLabel")}
+                  <input
+                    type="email"
+                    value={store.email}
+                    onChange={(e) => store.setEmail(e.target.value)}
+                    placeholder={t("emailPlaceholder")}
+                    className="rounded-md border border-neutral-300 px-3 py-2 text-sm font-normal text-neutral-900"
+                  />
+                  <span className="text-xs font-normal text-neutral-500">
+                    {t("emailHint")}
+                  </span>
+                </label>
+
+                {store.calendarId && (
+                  <p className="text-xs text-neutral-500">
+                    {t("draftSavedId")}:{" "}
+                    <code className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px]">
+                      {store.calendarId}
+                    </code>
+                  </p>
+                )}
+
+                {saveMessage && (
+                  <p
+                    className={`text-xs font-medium ${
+                      saveState === "error" ? "text-red-700" : "text-emerald-800"
+                    }`}
+                  >
+                    {saveMessage}
+                  </p>
+                )}
+
+                {checkoutMessage && (
+                  <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
+                    {checkoutMessage}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col justify-center gap-2.5 lg:col-span-6 lg:items-end">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void persistToServer()}
+                    disabled={saveState === "saving"}
+                    className="rounded-md border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition hover:bg-neutral-50 disabled:opacity-60"
+                  >
+                    {saveState === "saving" ? t("saving") : t("saveDraft")}
+                  </button>
+
+                  {!store.isPremium && (
+                    <button
+                      type="button"
+                      onClick={() => void handleUnlockCheckout()}
+                      disabled={openingCheckout}
+                      className="rounded-md bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900 disabled:opacity-60"
+                    >
+                      {openingCheckout ? t("openingCheckout") : t("unlockCta")}
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="text-xs font-semibold text-neutral-500 underline hover:text-neutral-800"
+                >
+                  {t("prev")}
+                </button>
+              </div>
+            </section>
+
+            <PdfPreviewClient
+              displayName={store.display_name.trim() || copy.brand}
+              paperSize={store.paper_size}
+              weekStart={store.week_start}
+              paletteId={store.palette}
+              goals={store.goals}
+              qrUrl={qrUrl}
+              copy={copy}
+              isWatermark={!store.isPremium}
+              downloadLabel={
+                store.isPremium ? t("downloadClean") : t("downloadFree")
+              }
+              generatingLabel={tCommon("generating")}
+              fileName={`calendario-metas-2027-${locale}-${store.paper_size}${
+                store.isPremium ? "" : "-preview"
+              }.pdf`}
+            />
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
