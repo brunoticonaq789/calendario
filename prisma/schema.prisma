@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrderProvider {
+  hotmart
+}
+
+enum OrderStatus {
+  approved
+  refunded
+  chargeback
+}
+
+enum PaperSize {
+  letter
+  a4
+}
+
+enum WeekStart {
+  monday
+  sunday
+}
+
+enum GoalKind {
+  milestone
+  habit
+  phase
+}
+
+model User {
+  id         String     @id @default(uuid()) @db.Uuid
+  full_name  String
+  email      String     @unique
+  locale     String     @default("es") @db.VarChar(10)
+  created_at DateTime   @default(now())
+
+  orders     Order[]
+  calendars  Calendar[]
+
+  @@map("users")
+}
+
+model Order {
+  id               String        @id @default(uuid()) @db.Uuid
+  user_id          String        @db.Uuid
+  provider         OrderProvider @default(hotmart)
+  transaction_code String        @unique
+  status           OrderStatus
+  raw_payload      Json          @db.JsonB
+  created_at       DateTime      @default(now())
+
+  user             User          @relation(fields: [user_id], references: [id], onDelete: Restrict)
+
+  @@index([user_id])
+  @@map("orders")
+}
+
+model Calendar {
+  id           String    @id @default(uuid()) @db.Uuid
+  user_id      String?   @db.Uuid
+  draft_token  String    @unique
+  display_name String
+  locale       String    @default("es") @db.VarChar(10)
+  paper_size   PaperSize @default(letter)
+  week_start   WeekStart @default(monday)
+  theme_config Json      @db.JsonB
+  is_premium   Boolean   @default(false)
+  created_at   DateTime  @default(now())
+
+  user         User?     @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  goals        Goal[]
+
+  @@index([user_id])
+  @@map("calendars")
+}
+
+model Goal {
+  id          String    @id @default(uuid()) @db.Uuid
+  calendar_id String    @db.Uuid
+  area        String    @db.VarChar(64)
+  title       String    @db.VarChar(160)
+  kind        GoalKind
+  start_date  DateTime? @db.Date
+  end_date    DateTime? @db.Date
+  rule_config Json?     @db.JsonB
+  created_at  DateTime  @default(now())
+
+  calendar    Calendar  @relation(fields: [calendar_id], references: [id], onDelete: Cascade)
+
+  @@index([calendar_id])
+  @@map("goals")
+}

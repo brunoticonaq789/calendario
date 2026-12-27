@@ -1,0 +1,91 @@
+import { z } from "zod";
+import {
+  isoDateStringSchema,
+  lifeAreaSchema,
+  uuidSchema,
+} from "./common.schema";
+
+export const GOAL_KINDS = ["milestone", "habit", "phase"] as const;
+export const goalKindSchema = z.enum(GOAL_KINDS);
+export type GoalKind = z.infer<typeof goalKindSchema>;
+
+export const habitRuleConfigSchema = z.object({
+  frequency: z.enum(["daily", "weekly", "monthly"]).default("weekly"),
+  daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
+  intervalDays: z.number().int().min(1).max(365).optional(),
+  dayOfMonth: z.number().int().min(1).max(31).optional(),
+});
+export type HabitRuleConfig = z.infer<typeof habitRuleConfigSchema>;
+
+export const goalBaseSchema = z.object({
+  area: lifeAreaSchema,
+  title: z.string().trim().min(1).max(160),
+  kind: goalKindSchema,
+  start_date: isoDateStringSchema.nullable().optional(),
+  end_date: isoDateStringSchema.nullable().optional(),
+  rule_config: habitRuleConfigSchema.nullable().optional(),
+});
+
+function validateGoalDates(
+  data: {
+    kind: GoalKind;
+    start_date?: string | null;
+    end_date?: string | null;
+  },
+  ctx: z.RefinementCtx
+) {
+  if (data.kind === "milestone" && !data.start_date) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["start_date"],
+      message: "Milestone goals require a start_date (YYYY-MM-DD).",
+    });
+  }
+
+  if (data.kind === "phase") {
+    if (!data.start_date) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["start_date"],
+        message: "Phase goals require a start_date.",
+      });
+    }
+    if (!data.end_date) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["end_date"],
+        message: "Phase goals require an end_date.",
+      });
+    }
+  }
+
+  if (data.start_date && data.end_date && data.end_date < data.start_date) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["end_date"],
+      message: "end_date must be greater than or equal to start_date.",
+    });
+  }
+}
+
+export const createGoalInputSchema = goalBaseSchema.superRefine(
+  validateGoalDates
+);
+export type CreateGoalInput = z.infer<typeof createGoalInputSchema>;
+
+export const updateGoalInputSchema = goalBaseSchema
+  .partial()
+  .refine((val) => Object.keys(val).length > 0, {
+    message: "At least one field must be provided to update a goal.",
+  });
+export type UpdateGoalInput = z.infer<typeof updateGoalInputSchema>;
+
+export const goalSchema = goalBaseSchema.extend({
+  id: uuidSchema,
+  calendar_id: uuidSchema,
+  start_date: isoDateStringSchema.nullable(),
+  end_date: isoDateStringSchema.nullable(),
+  rule_config: habitRuleConfigSchema.nullable(),
+  created_at: z.string().datetime(),
+});
+export type Goal = z.infer<typeof goalSchema>;
