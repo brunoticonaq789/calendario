@@ -117,6 +117,17 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
   const [openingCheckout, setOpeningCheckout] = useState(false);
   const [quotesOpen, setQuotesOpen] = useState(false);
+  const [aiInput, setAiInput] = useState("");
+  const [aiParseLoading, setAiParseLoading] = useState(false);
+  const [aiParseNotice, setAiParseNotice] = useState<{
+    kind: "ok" | "fallback";
+    text: string;
+  } | null>(null);
+  const [aiPlanLoading, setAiPlanLoading] = useState(false);
+  const [aiPlanNotice, setAiPlanNotice] = useState<{
+    kind: "ok" | "fallback";
+    text: string;
+  } | null>(null);
 
   // Hydrate persisted Zustand store from localStorage safely after mount
   useEffect(() => {
@@ -354,6 +365,84 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
     });
   };
 
+  const handleAiParseGoals = async () => {
+    const trimmed = aiInput.trim();
+    if (trimmed.length < 3) return;
+    setAiParseLoading(true);
+    setAiParseNotice(null);
+
+    try {
+      const res = await fetch("/api/ai/parse-goals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: trimmed.slice(0, 500), locale }),
+      });
+
+      const data = (await res.json()) as {
+        fallback?: boolean;
+        goals?: Array<{
+          title: string;
+          short_label: string;
+          area: LifeArea;
+          kind: GoalKind;
+          date_start?: string | null;
+          date_end?: string | null;
+          weekdays?: number[];
+          why?: string;
+        }>;
+        year_motto?: string;
+      };
+
+      if (!res.ok || data.fallback || !data.goals || data.goals.length === 0) {
+        setAiParseNotice({ kind: "fallback", text: t("aiFallbackNotice") });
+        return;
+      }
+
+      for (const parsed of data.goals) {
+        store.addGoal({
+          id: makeLocalId(),
+          area: parsed.area,
+          kind: parsed.kind,
+          title: parsed.title,
+          start_date:
+            parsed.kind === "habit"
+              ? parsed.date_start ?? "2027-01-01"
+              : parsed.date_start ?? "2027-02-10",
+          end_date:
+            parsed.kind === "milestone"
+              ? null
+              : parsed.date_end ?? "2027-12-31",
+          rule_config: {
+            short_label: parsed.short_label,
+            ...(parsed.why ? { why: parsed.why } : {}),
+            ...(parsed.kind === "habit"
+              ? {
+                  frequency: "weekly" as const,
+                  daysOfWeek:
+                    parsed.weekdays && parsed.weekdays.length > 0
+                      ? parsed.weekdays
+                      : [1, 3, 5],
+                }
+              : {}),
+          },
+        });
+      }
+
+      if (data.year_motto && !store.yearMotto.trim()) {
+        store.setYearMotto(data.year_motto);
+      }
+      setAiInput("");
+      setAiParseNotice({
+        kind: "ok",
+        text: t("aiParsedOk", { count: data.goals.length }),
+      });
+    } catch {
+      setAiParseNotice({ kind: "fallback", text: t("aiFallbackNotice") });
+    } finally {
+      setAiParseLoading(false);
+    }
+  };
+
   const persistToServer = useCallback(async (): Promise<{
     id: string;
     draftToken: string;
@@ -452,6 +541,64 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
       return null;
     }
   }, [copy.brand, t]);
+
+  const handleAiActionPlan = async () => {
+    setAiPlanLoading(true);
+    setAiPlanNotice(null);
+
+    try {
+      const saved = await persistToServer();
+      if (!saved) {
+        setAiPlanNotice({ kind: "fallback", text: t("aiActionPlanFallback") });
+        return;
+      }
+
+      const res = await fetch("/api/ai/action-plan", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-draft-token": saved.draftToken,
+        },
+        body: JSON.stringify({
+          calendarId: saved.id,
+          draftToken: saved.draftToken,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        fallback?: boolean;
+        plans?: Record<
+          string,
+          { tactics: string[]; first_steps: string[]; plan_b: string }
+        >;
+      };
+
+      if (!res.ok || data.fallback || !data.plans) {
+        setAiPlanNotice({ kind: "fallback", text: t("aiActionPlanFallback") });
+        return;
+      }
+
+      // Sync persisted public calendar (contains generated ai_plan inside rule_config)
+      const pubRes = await fetch(
+        `/api/calendars/${encodeURIComponent(saved.id)}`,
+        { cache: "no-store" }
+      );
+      if (pubRes.ok) {
+        const pubData = (await pubRes.json()) as {
+          goals?: CalendarGoalInput[];
+        };
+        if (Array.isArray(pubData.goals)) {
+          useCalendarStore.getState().setGoals(pubData.goals);
+        }
+      }
+
+      setAiPlanNotice({ kind: "ok", text: t("aiActionPlanOk") });
+    } catch {
+      setAiPlanNotice({ kind: "fallback", text: t("aiActionPlanFallback") });
+    } finally {
+      setAiPlanLoading(false);
+    }
+  };
 
   const handleUnlockCheckout = async () => {
     setCheckoutMessage(null);
@@ -984,8 +1131,43 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
               </form>
             </section>
 
-            {/* Right column: List + Templates */}
+            {/* Right column: AI Assistant + List + Templates */}
             <div className="space-y-6 lg:col-span-7">
+              <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-xs">
+                <label className="block text-xs font-bold text-emerald-950">
+                  {t("aiPromptLabel")}
+                </label>
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    maxLength={500}
+                    value={aiInput}
+                    onChange={(e) => setAiInput(e.target.value)}
+                    placeholder={t("aiPromptPlaceholder")}
+                    className="flex-1 rounded-md border border-emerald-300 bg-white px-3 py-2 text-sm text-neutral-900"
+                  />
+                  <button
+                    type="button"
+                    disabled={aiParseLoading || aiInput.trim().length < 3}
+                    onClick={() => void handleAiParseGoals()}
+                    className="shrink-0 rounded-md bg-emerald-800 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50"
+                  >
+                    {aiParseLoading ? t("aiOrganizing") : t("aiOrganizeBtn")}
+                  </button>
+                </div>
+                {aiParseNotice && (
+                  <p
+                    className={`mt-2 text-xs font-medium ${
+                      aiParseNotice.kind === "ok"
+                        ? "text-emerald-900"
+                        : "text-amber-800"
+                    }`}
+                  >
+                    {aiParseNotice.text}
+                  </p>
+                )}
+              </section>
+
               <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-lg font-bold text-neutral-900">
@@ -1166,6 +1348,17 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
+                    onClick={() => void handleAiActionPlan()}
+                    disabled={aiPlanLoading || store.goals.length === 0}
+                    className="rounded-md border border-emerald-700 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-50"
+                  >
+                    {aiPlanLoading
+                      ? t("aiActionPlanLoading")
+                      : t("aiActionPlanBtn")}
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => void persistToServer()}
                     disabled={saveState === "saving"}
                     className="rounded-md border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition hover:bg-neutral-50 disabled:opacity-60"
@@ -1184,6 +1377,18 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                     </button>
                   )}
                 </div>
+
+                {aiPlanNotice && (
+                  <p
+                    className={`text-xs font-medium ${
+                      aiPlanNotice.kind === "ok"
+                        ? "text-emerald-800"
+                        : "text-amber-800"
+                    }`}
+                  >
+                    {aiPlanNotice.text}
+                  </p>
+                )}
 
                 <button
                   type="button"

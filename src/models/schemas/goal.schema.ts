@@ -9,6 +9,13 @@ export const GOAL_KINDS = ["milestone", "habit", "phase"] as const;
 export const goalKindSchema = z.enum(GOAL_KINDS);
 export type GoalKind = z.infer<typeof goalKindSchema>;
 
+export const aiGoalPlanSchema = z.object({
+  tactics: z.array(z.string().trim().min(1).max(200)).min(1).max(6),
+  first_steps: z.array(z.string().trim().min(1).max(200)).min(1).max(6),
+  plan_b: z.string().trim().min(1).max(240),
+});
+export type AiGoalPlan = z.infer<typeof aiGoalPlanSchema>;
+
 export const habitRuleConfigSchema = z.object({
   frequency: z.enum(["daily", "weekly", "monthly"]).optional(),
   daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
@@ -17,6 +24,7 @@ export const habitRuleConfigSchema = z.object({
   short_label: z.string().trim().max(20).optional(),
   why: z.string().trim().max(160).optional(),
   template_id: z.string().trim().max(80).optional(),
+  ai_plan: aiGoalPlanSchema.optional(),
 });
 export type HabitRuleConfig = z.infer<typeof habitRuleConfigSchema>;
 

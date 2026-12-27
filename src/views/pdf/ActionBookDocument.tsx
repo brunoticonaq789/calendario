@@ -883,6 +883,7 @@ export function ActionBookDocument({
                 </View>
 
                 {areaGoals.map((goal) => {
+                  const aiPlan = goal.rule_config?.ai_plan;
                   const template = getTemplateById(
                     goal.rule_config?.template_id
                   );
@@ -939,7 +940,83 @@ export function ActionBookDocument({
                         />
                       )}
 
-                      {template ? (
+                      {aiPlan ? (
+                        <>
+                          <Text
+                            style={[
+                              styles.subHeading,
+                              { color: theme.headerBg },
+                            ]}
+                          >
+                            {isEs
+                              ? "Tácticas personalizadas"
+                              : "Táticas personalizadas"}
+                          </Text>
+                          {aiPlan.tactics.map((step, idx) => (
+                            <View key={`t-${idx}`} style={styles.tacticRow}>
+                              <Text
+                                style={[
+                                  styles.tacticBullet,
+                                  { color: visual.color },
+                                ]}
+                              >
+                                {idx + 1}.
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.tacticText,
+                                  { color: theme.ink },
+                                ]}
+                              >
+                                {step}
+                              </Text>
+                            </View>
+                          ))}
+
+                          <Text
+                            style={[
+                              styles.subHeading,
+                              { color: theme.headerBg },
+                            ]}
+                          >
+                            {isEs ? "3 primeros pasos" : "3 primeiros passos"}
+                          </Text>
+                          {aiPlan.first_steps.map((step, idx) => (
+                            <View key={`fs-${idx}`} style={styles.tacticRow}>
+                              <Text
+                                style={[
+                                  styles.tacticBullet,
+                                  { color: theme.accent },
+                                ]}
+                              >
+                                •
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.tacticText,
+                                  { color: theme.ink },
+                                ]}
+                              >
+                                {step}
+                              </Text>
+                            </View>
+                          ))}
+
+                          <Text
+                            style={[
+                              styles.subHeading,
+                              { color: theme.headerBg },
+                            ]}
+                          >
+                            {isEs
+                              ? "Plan B si me desvío"
+                              : "Plano B se eu sair do ritmo"}
+                          </Text>
+                          <Text style={[styles.whyText, { color: theme.ink }]}>
+                            {aiPlan.plan_b}
+                          </Text>
+                        </>
+                      ) : template ? (
                         <>
                           <Text
                             style={[

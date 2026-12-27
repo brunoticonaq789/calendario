@@ -117,7 +117,17 @@
     "monthlyQuotesTitle": "Frases motivacionales de los 12 meses (opcional)",
     "monthlyQuotesSubtitle": "Personaliza o rota la frase de una línea que aparece bajo cada cabecera mensual.",
     "downloadCalendarBtn": "Calendario (A3 + 12 meses)",
-    "downloadActionBookBtn": "Mi Plan de Acción (PDF)"
+    "downloadActionBookBtn": "Mi Plan de Acción (PDF)",
+    "aiPromptLabel": "Cuéntame tus metas en una frase (opcional)",
+    "aiPromptPlaceholder": "Ej.: Quiero correr 10K en mayo, ahorrar 6 meses de gastos y leer 30 min lunes y miércoles.",
+    "aiOrganizeBtn": "Organizar con IA",
+    "aiOrganizing": "Organizando…",
+    "aiParsedOk": "Listo: agregamos {count} metas editables.",
+    "aiFallbackNotice": "El asistente IA no está disponible ahora. Puedes usar las plantillas rápidas de abajo o crear metas manualmente.",
+    "aiActionPlanBtn": "Personalizar tácticas con IA",
+    "aiActionPlanLoading": "Personalizando…",
+    "aiActionPlanOk": "Tácticas personalizadas guardadas para tu Mini Libro.",
+    "aiActionPlanFallback": "No pudimos generar tácticas con IA ahora. Tu Mini Libro usará las guías base y plantillas."
   },
   "shared": {
     "kicker": "Calendario compartido · 2027",
