@@ -111,10 +111,15 @@ export function SharedCalendarView({
         <div className="p-6">
           <div className="flex flex-wrap items-center gap-3">
             <PdfDownloadButton
+              variant="calendar"
               displayName={calendar.display_name}
               paperSize={calendar.paper_size}
               weekStart={calendar.week_start}
               paletteId={calendar.theme_config.paletteId}
+              primaryColor={calendar.theme_config.primary_color}
+              accentColor={calendar.theme_config.accent_color}
+              yearMotto={calendar.theme_config.year_motto}
+              monthlyQuotes={calendar.theme_config.monthly_quotes}
               goals={calendar.goals}
               qrUrl={qrUrl}
               copy={copy}
@@ -122,6 +127,31 @@ export function SharedCalendarView({
               label={t("reprint")}
               loadingLabel={tCommon("generating")}
               fileName={fileName}
+            />
+
+            <PdfDownloadButton
+              variant="actionBook"
+              displayName={calendar.display_name}
+              paperSize={calendar.paper_size}
+              weekStart={calendar.week_start}
+              paletteId={calendar.theme_config.paletteId}
+              primaryColor={calendar.theme_config.primary_color}
+              accentColor={calendar.theme_config.accent_color}
+              yearMotto={calendar.theme_config.year_motto}
+              goals={calendar.goals}
+              qrUrl={qrUrl}
+              copy={copy}
+              isWatermark={!calendar.is_premium}
+              label={
+                locale === "es"
+                  ? "Mi Plan de Acción (PDF)"
+                  : "Meu Plano de Ação (PDF)"
+              }
+              loadingLabel={tCommon("generating")}
+              fileName={`mi-plan-accion-2027-${calendar.locale}-${calendar.paper_size}${
+                calendar.is_premium ? "" : "-preview"
+              }.pdf`}
+              className="inline-flex items-center justify-center rounded-md border border-emerald-800 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-50"
             />
 
             {canEditOwn ? (

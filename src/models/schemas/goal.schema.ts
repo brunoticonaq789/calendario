@@ -10,10 +10,13 @@ export const goalKindSchema = z.enum(GOAL_KINDS);
 export type GoalKind = z.infer<typeof goalKindSchema>;
 
 export const habitRuleConfigSchema = z.object({
-  frequency: z.enum(["daily", "weekly", "monthly"]).default("weekly"),
+  frequency: z.enum(["daily", "weekly", "monthly"]).optional(),
   daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1).max(7).optional(),
   intervalDays: z.number().int().min(1).max(365).optional(),
   dayOfMonth: z.number().int().min(1).max(31).optional(),
+  short_label: z.string().trim().max(20).optional(),
+  why: z.string().trim().max(160).optional(),
+  template_id: z.string().trim().max(80).optional(),
 });
 export type HabitRuleConfig = z.infer<typeof habitRuleConfigSchema>;
 

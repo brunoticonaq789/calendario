@@ -16,6 +16,10 @@ export interface CalendarPdfDocumentProps {
   paperSize: PaperSize;
   weekStart: WeekStart;
   paletteId: PaletteId;
+  primaryColor?: string;
+  accentColor?: string;
+  yearMotto?: string;
+  monthlyQuotes?: Record<string, string>;
   goals: readonly CalendarGoalInput[];
   qrUrl: string;
   copy: PdfCopy;
@@ -33,6 +37,10 @@ export function CalendarPdfDocument({
   paperSize,
   weekStart,
   paletteId,
+  primaryColor,
+  accentColor,
+  yearMotto,
+  monthlyQuotes,
   goals,
   qrUrl,
   copy,
@@ -49,6 +57,9 @@ export function CalendarPdfDocument({
         displayName={displayName}
         weekStart={weekStart}
         paletteId={paletteId}
+        primaryColor={primaryColor}
+        accentColor={accentColor}
+        yearMotto={yearMotto}
         goals={goals}
         qrUrl={qrUrl}
         copy={copy}
@@ -59,6 +70,9 @@ export function CalendarPdfDocument({
         paperSize={paperSize}
         weekStart={weekStart}
         paletteId={paletteId}
+        primaryColor={primaryColor}
+        accentColor={accentColor}
+        monthlyQuotes={monthlyQuotes}
         goals={goals}
         copy={copy}
         isWatermark={isWatermark}
@@ -66,6 +80,8 @@ export function CalendarPdfDocument({
       <PrintGuidePage
         paperSize={paperSize}
         paletteId={paletteId}
+        primaryColor={primaryColor}
+        accentColor={accentColor}
         copy={copy}
       />
     </Document>

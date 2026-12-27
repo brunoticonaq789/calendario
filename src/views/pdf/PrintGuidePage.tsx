@@ -1,7 +1,7 @@
 import React from "react";
 import { Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import { getPaperSpec, mmToPt } from "@/core/paper-specs";
-import { getPalette } from "@/core/palettes";
+import { resolveTheme } from "@/core/palettes";
 import type { PaletteId, PaperSize } from "@/models/schemas/common.schema";
 import { PDF_FONT_FAMILY } from "./fonts";
 import { formatPdfText, type PdfCopy } from "./pdf-copy";
@@ -10,6 +10,8 @@ import { AreaShapeIcon } from "./shapes";
 export interface PrintGuidePageProps {
   paperSize: PaperSize;
   paletteId: PaletteId;
+  primaryColor?: string;
+  accentColor?: string;
   copy: PdfCopy;
 }
 
@@ -143,18 +145,23 @@ const styles = StyleSheet.create({
 export function PrintGuidePage({
   paperSize,
   paletteId,
+  primaryColor,
+  accentColor,
   copy,
 }: PrintGuidePageProps) {
   const spec = getPaperSpec(paperSize, "portrait");
   const M = spec.safeMarginPt;
-  const palette = getPalette(paletteId);
+  const theme = resolveTheme(paletteId, {
+    primary_color: primaryColor,
+    accent_color: accentColor,
+  });
   const paperName = copy.paperNames[paperSize];
   const g = copy.pdf.printGuide;
 
   return (
     <Page
       size={{ width: spec.widthPt, height: spec.heightPt }}
-      style={[styles.page, { backgroundColor: palette.paperBg }]}
+      style={[styles.page, { backgroundColor: theme.paperBg }]}
     >
       <View
         style={{
@@ -168,35 +175,34 @@ export function PrintGuidePage({
           flexDirection: "column",
         }}
       >
-        <View style={[styles.header, { backgroundColor: palette.headerBg }]}>
-          <Text style={[styles.kicker, { color: palette.headerMuted }]}>
+        <View style={[styles.header, { backgroundColor: theme.headerBg }]}>
+          <Text style={[styles.kicker, { color: theme.headerMuted }]}>
             {g.kicker}
           </Text>
-          <Text style={[styles.title, { color: palette.headerInk }]}>
+          <Text style={[styles.title, { color: theme.headerInk }]}>
             {g.title}
           </Text>
-          <Text style={[styles.subtitle, { color: palette.headerMuted }]}>
+          <Text style={[styles.subtitle, { color: theme.headerMuted }]}>
             {g.subtitle}
           </Text>
           <View
             style={[
               styles.headerAccentStrip,
-              { backgroundColor: palette.accent },
+              { backgroundColor: theme.accent },
             ]}
           />
         </View>
 
-        {/* Section 1: Formats */}
         <View
           style={[
             styles.card,
             {
-              borderColor: palette.gridLine,
-              backgroundColor: palette.subtleBg,
+              borderColor: theme.gridLine,
+              backgroundColor: theme.subtleBg,
             },
           ]}
         >
-          <Text style={[styles.sectionTitle, { color: palette.headerBg }]}>
+          <Text style={[styles.sectionTitle, { color: theme.headerBg }]}>
             {g.sectionSpecsTitle}
           </Text>
           <View style={styles.rowTwoCol}>
@@ -204,15 +210,15 @@ export function PrintGuidePage({
               style={[
                 styles.colBox,
                 {
-                  borderColor: palette.gridLine,
-                  backgroundColor: palette.paperBg,
+                  borderColor: theme.gridLine,
+                  backgroundColor: theme.paperBg,
                 },
               ]}
             >
-              <Text style={[styles.boxLabel, { color: palette.headerBg }]}>
+              <Text style={[styles.boxLabel, { color: theme.headerBg }]}>
                 {g.specPosterLabel}
               </Text>
-              <Text style={[styles.boxDesc, { color: palette.ink }]}>
+              <Text style={[styles.boxDesc, { color: theme.ink }]}>
                 {g.specPosterValue}
               </Text>
             </View>
@@ -220,32 +226,31 @@ export function PrintGuidePage({
               style={[
                 styles.colBox,
                 {
-                  borderColor: palette.gridLine,
-                  backgroundColor: palette.paperBg,
+                  borderColor: theme.gridLine,
+                  backgroundColor: theme.paperBg,
                 },
               ]}
             >
-              <Text style={[styles.boxLabel, { color: palette.headerBg }]}>
+              <Text style={[styles.boxLabel, { color: theme.headerBg }]}>
                 {g.specMonthlyLabel}
               </Text>
-              <Text style={[styles.boxDesc, { color: palette.ink }]}>
+              <Text style={[styles.boxDesc, { color: theme.ink }]}>
                 {formatPdfText(g.specMonthlyValue, { paperName })}
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Section 2: Settings */}
         <View
           style={[
             styles.card,
             {
-              borderColor: palette.gridLine,
-              backgroundColor: palette.paperBg,
+              borderColor: theme.gridLine,
+              backgroundColor: theme.paperBg,
             },
           ]}
         >
-          <Text style={[styles.sectionTitle, { color: palette.headerBg }]}>
+          <Text style={[styles.sectionTitle, { color: theme.headerBg }]}>
             {g.sectionSettingsTitle}
           </Text>
 
@@ -260,22 +265,19 @@ export function PrintGuidePage({
           ].map((item) => (
             <View key={item.num} style={styles.settingItem}>
               <View
-                style={[
-                  styles.settingNum,
-                  { backgroundColor: palette.accent },
-                ]}
+                style={[styles.settingNum, { backgroundColor: theme.accent }]}
               >
                 <Text
-                  style={[styles.settingNumText, { color: palette.headerInk }]}
+                  style={[styles.settingNumText, { color: theme.accentInk }]}
                 >
                   {item.num}
                 </Text>
               </View>
               <View style={styles.settingBody}>
-                <Text style={[styles.settingTitle, { color: palette.ink }]}>
+                <Text style={[styles.settingTitle, { color: theme.ink }]}>
                   {item.title}
                 </Text>
-                <Text style={[styles.settingDesc, { color: palette.mutedInk }]}>
+                <Text style={[styles.settingDesc, { color: theme.mutedInk }]}>
                   {item.desc}
                 </Text>
               </View>
@@ -283,17 +285,16 @@ export function PrintGuidePage({
           ))}
         </View>
 
-        {/* Section 3: Recommended Paper */}
         <View
           style={[
             styles.card,
             {
-              borderColor: palette.gridLine,
-              backgroundColor: palette.subtleBg,
+              borderColor: theme.gridLine,
+              backgroundColor: theme.subtleBg,
             },
           ]}
         >
-          <Text style={[styles.sectionTitle, { color: palette.headerBg }]}>
+          <Text style={[styles.sectionTitle, { color: theme.headerBg }]}>
             {g.sectionPaperTitle}
           </Text>
           <View style={styles.rowTwoCol}>
@@ -301,15 +302,15 @@ export function PrintGuidePage({
               style={[
                 styles.colBox,
                 {
-                  borderColor: palette.gridLine,
-                  backgroundColor: palette.paperBg,
+                  borderColor: theme.gridLine,
+                  backgroundColor: theme.paperBg,
                 },
               ]}
             >
-              <Text style={[styles.boxLabel, { color: palette.accent }]}>
+              <Text style={[styles.boxLabel, { color: theme.accent }]}>
                 {g.paperPosterTitle}
               </Text>
-              <Text style={[styles.boxDesc, { color: palette.ink }]}>
+              <Text style={[styles.boxDesc, { color: theme.ink }]}>
                 {g.paperPosterDesc}
               </Text>
             </View>
@@ -317,32 +318,31 @@ export function PrintGuidePage({
               style={[
                 styles.colBox,
                 {
-                  borderColor: palette.gridLine,
-                  backgroundColor: palette.paperBg,
+                  borderColor: theme.gridLine,
+                  backgroundColor: theme.paperBg,
                 },
               ]}
             >
-              <Text style={[styles.boxLabel, { color: palette.accent }]}>
+              <Text style={[styles.boxLabel, { color: theme.accent }]}>
                 {g.paperMonthlyTitle}
               </Text>
-              <Text style={[styles.boxDesc, { color: palette.ink }]}>
+              <Text style={[styles.boxDesc, { color: theme.ink }]}>
                 {g.paperMonthlyDesc}
               </Text>
             </View>
           </View>
         </View>
 
-        {/* Quick Checklist */}
         <View
           style={[
             styles.card,
             {
-              borderColor: palette.gridLine,
-              backgroundColor: palette.paperBg,
+              borderColor: theme.gridLine,
+              backgroundColor: theme.paperBg,
             },
           ]}
         >
-          <Text style={[styles.sectionTitle, { color: palette.headerBg }]}>
+          <Text style={[styles.sectionTitle, { color: theme.headerBg }]}>
             {g.checklistTitle}
           </Text>
           {[
@@ -352,24 +352,19 @@ export function PrintGuidePage({
             g.check4,
           ].map((text, idx) => (
             <View key={idx} style={styles.checkRow}>
-              <AreaShapeIcon
-                shape="square"
-                color={palette.accent}
-                size={8}
-              />
-              <Text style={[styles.checkText, { color: palette.ink }]}>
+              <AreaShapeIcon shape="square" color={theme.accent} size={8} />
+              <Text style={[styles.checkText, { color: theme.ink }]}>
                 {text}
               </Text>
             </View>
           ))}
         </View>
 
-        {/* Footer */}
-        <View style={[styles.footer, { borderTopColor: palette.gridLine }]}>
-          <Text style={[styles.footerNote, { color: palette.mutedInk }]}>
+        <View style={[styles.footer, { borderTopColor: theme.gridLine }]}>
+          <Text style={[styles.footerNote, { color: theme.mutedInk }]}>
             {g.footerNote}
           </Text>
-          <Text style={[styles.pageNum, { color: palette.headerBg }]}>
+          <Text style={[styles.pageNum, { color: theme.headerBg }]}>
             14 / 14
           </Text>
         </View>

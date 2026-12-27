@@ -7,7 +7,7 @@ import type { GoalKind, HabitRuleConfig } from "@/models/schemas/goal.schema";
 
 export const CALENDAR_YEAR = 2027 as const;
 export const MAX_CELL_LABELS = 2 as const;
-export const DEFAULT_LABEL_MAX_LENGTH = 16 as const;
+export const DEFAULT_LABEL_MAX_LENGTH = 20 as const;
 
 /**
  * Minimal pure goal input accepted by the calendar calculation engine.
@@ -56,6 +56,17 @@ export interface OverflowLegendItem {
   readonly hiddenEntries: readonly CellGoalEntry[];
 }
 
+export interface MonthGoalSummary {
+  readonly goalId: string;
+  readonly area: LifeArea;
+  readonly kind: GoalKind;
+  readonly title: string;
+  readonly shortLabel: string;
+  readonly start_date: IsoDateString | null;
+  readonly end_date: IsoDateString | null;
+  readonly rule_config: HabitRuleConfig | null;
+}
+
 export interface MonthGrid {
   readonly year: number;
   readonly month: number; // 1..12
@@ -70,6 +81,7 @@ export interface MonthGrid {
   readonly rowCount: number;
   readonly weeks: ReadonlyArray<ReadonlyArray<DayCell | null>>;
   readonly overflowLegend: readonly OverflowLegendItem[];
+  readonly monthGoals: readonly MonthGoalSummary[];
 }
 
 export interface YearCalendar {
@@ -193,15 +205,112 @@ export function getColumnIndex(dayOfWeek: number, weekStart: WeekStart): number 
   return weekStart === "monday" ? (dayOfWeek + 6) % 7 : dayOfWeek;
 }
 
+const DANGLING_WORDS = new Set([
+  "de",
+  "del",
+  "da",
+  "do",
+  "das",
+  "dos",
+  "en",
+  "em",
+  "el",
+  "la",
+  "los",
+  "las",
+  "un",
+  "una",
+  "y",
+  "e",
+  "o",
+  "a",
+  "al",
+  "ao",
+  "con",
+  "com",
+  "por",
+  "para",
+  "sin",
+  "sem",
+  "su",
+  "seu",
+  "sua",
+  "mi",
+  "meu",
+  "minha",
+  "di",
+  "no",
+  "na",
+]);
+
+/**
+ * Generates a readable short label for calendar cells without ever cutting
+ * mid-word or leaving dangling prepositions/articles at the end when avoidable.
+ */
+export function suggestShortLabel(
+  title: string,
+  maxLength: number = DEFAULT_LABEL_MAX_LENGTH
+): string {
+  const normalized = title.trim().replace(/\s+/g, " ");
+  if (!normalized) {
+    return "";
+  }
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+
+  const words = normalized.split(" ");
+  const kept: string[] = [];
+  let length = 0;
+
+  for (const word of words) {
+    const nextLength = kept.length === 0 ? word.length : length + 1 + word.length;
+    if (nextLength <= maxLength) {
+      kept.push(word);
+      length = nextLength;
+    } else {
+      break;
+    }
+  }
+
+  // Fallback only if the very first single word itself exceeds maxLength.
+  if (kept.length === 0) {
+    return (words[0] as string).slice(0, Math.max(1, maxLength));
+  }
+
+  // Strip trailing dangling prepositions/articles when at least one main word remains.
+  while (
+    kept.length > 1 &&
+    DANGLING_WORDS.has(
+      (kept[kept.length - 1] as string)
+        .toLowerCase()
+        .replace(/[.,;:!?·-]+$/g, "")
+    )
+  ) {
+    kept.pop();
+  }
+
+  return kept.join(" ");
+}
+
 export function getShortLabel(
   title: string,
   maxLength: number = DEFAULT_LABEL_MAX_LENGTH
 ): string {
-  const trimmed = title.trim();
-  if (trimmed.length <= maxLength) {
-    return trimmed;
-  }
-  return `${trimmed.slice(0, Math.max(1, maxLength - 1)).trimEnd()}…`;
+  return suggestShortLabel(title, maxLength);
+}
+
+/**
+ * Returns chronological punctual milestone goals for the A3 poster's "Key Milestones" block.
+ */
+export function getKeyMilestones(
+  goals: readonly CalendarGoalInput[],
+  limit: number = 10
+): readonly CalendarGoalInput[] {
+  return goals
+    .filter((g) => g.kind === "milestone" && Boolean(g.start_date))
+    .sort((a, b) => (a.start_date ?? "").localeCompare(b.start_date ?? ""))
+    .slice(0, Math.max(0, limit));
 }
 
 export function doesGoalApplyToDate(
@@ -297,21 +406,42 @@ export function buildMonthGrid(
   }
 
   const overflowLegend: OverflowLegendItem[] = [];
+  const monthGoalsMap = new Map<string, MonthGoalSummary>();
 
   for (let day = 1; day <= daysInMonth; day += 1) {
     const date = formatIsoDate(year, month, day);
     const dayOfWeek = getDayOfWeek(date);
 
-    const matchingEntries: CellGoalEntry[] = goals
+    const matchingGoals = goals
       .filter((goal) => doesGoalApplyToDate(goal, date))
-      .sort((a, b) => KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind])
-      .map((goal) => ({
+      .sort((a, b) => KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind]);
+
+    const matchingEntries: CellGoalEntry[] = matchingGoals.map((goal) => {
+      const shortLabel =
+        goal.rule_config?.short_label?.trim() ||
+        suggestShortLabel(goal.title, DEFAULT_LABEL_MAX_LENGTH);
+
+      if (!monthGoalsMap.has(goal.id)) {
+        monthGoalsMap.set(goal.id, {
+          goalId: goal.id,
+          area: goal.area,
+          kind: goal.kind,
+          title: goal.title,
+          shortLabel,
+          start_date: goal.start_date ?? null,
+          end_date: goal.end_date ?? null,
+          rule_config: goal.rule_config ?? null,
+        });
+      }
+
+      return {
         goalId: goal.id,
         area: goal.area,
         kind: goal.kind,
         title: goal.title,
-        shortLabel: getShortLabel(goal.title),
-      }));
+        shortLabel,
+      };
+    });
 
     const display = buildCellGoalDisplay(matchingEntries, MAX_CELL_LABELS);
 
@@ -349,6 +479,10 @@ export function buildMonthGrid(
     weeks.push(flatCells.slice(r * 7, (r + 1) * 7));
   }
 
+  const monthGoals = Array.from(monthGoalsMap.values()).sort(
+    (a, b) => KIND_PRIORITY[a.kind] - KIND_PRIORITY[b.kind]
+  );
+
   return {
     year,
     month,
@@ -361,6 +495,7 @@ export function buildMonthGrid(
     rowCount,
     weeks,
     overflowLegend,
+    monthGoals,
   };
 }
 

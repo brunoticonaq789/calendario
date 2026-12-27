@@ -167,6 +167,14 @@ export function ThankYouView({
   const downloadWeekStart = remoteCalendar?.week_start || store.week_start;
   const downloadPalette =
     remoteCalendar?.theme_config.paletteId || store.palette;
+  const downloadPrimary =
+    remoteCalendar?.theme_config.primary_color || store.primaryColor;
+  const downloadAccent =
+    remoteCalendar?.theme_config.accent_color || store.accentColor;
+  const downloadMotto =
+    remoteCalendar?.theme_config.year_motto || store.yearMotto || undefined;
+  const downloadMonthlyQuotes =
+    remoteCalendar?.theme_config.monthly_quotes || store.monthlyQuotes;
   const downloadGoals = remoteCalendar?.goals || store.goals;
   const qrUrl = targetId
     ? `${appOrigin.replace(/\/+$/, "")}/${locale}/c/${targetId}`
@@ -202,19 +210,51 @@ export function ThankYouView({
             </h1>
             <p className="mt-2 text-sm text-neutral-600">{t("approvedDesc")}</p>
 
-            <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <div className="mt-7 flex flex-col flex-wrap items-center justify-center gap-3 sm:flex-row">
               <PdfDownloadButton
+                variant="calendar"
                 displayName={downloadDisplayName}
                 paperSize={downloadPaper}
                 weekStart={downloadWeekStart}
                 paletteId={downloadPalette}
+                primaryColor={downloadPrimary}
+                accentColor={downloadAccent}
+                yearMotto={downloadMotto}
+                monthlyQuotes={downloadMonthlyQuotes}
                 goals={downloadGoals}
                 qrUrl={qrUrl}
                 copy={copy}
                 isWatermark={false}
-                label={t("downloadClean")}
+                label={
+                  locale === "es"
+                    ? "Calendario (A3 + 12 meses)"
+                    : "Calendário (A3 + 12 meses)"
+                }
                 loadingLabel={tCommon("generating")}
                 fileName={`calendario-metas-2027-${locale}-${downloadPaper}.pdf`}
+              />
+
+              <PdfDownloadButton
+                variant="actionBook"
+                displayName={downloadDisplayName}
+                paperSize={downloadPaper}
+                weekStart={downloadWeekStart}
+                paletteId={downloadPalette}
+                primaryColor={downloadPrimary}
+                accentColor={downloadAccent}
+                yearMotto={downloadMotto}
+                goals={downloadGoals}
+                qrUrl={qrUrl}
+                copy={copy}
+                isWatermark={false}
+                label={
+                  locale === "es"
+                    ? "Mi Plan de Acción (PDF)"
+                    : "Meu Plano de Ação (PDF)"
+                }
+                loadingLabel={tCommon("generating")}
+                fileName={`mi-plan-accion-2027-${locale}-${downloadPaper}.pdf`}
+                className="inline-flex items-center justify-center rounded-md border border-emerald-800 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-900 transition hover:bg-emerald-50"
               />
 
               {targetId && (

@@ -93,6 +93,10 @@ export const areaStyleOverrideSchema = z.object({
 export const themeConfigSchema = z.object({
   paletteId: paletteIdSchema.default("esmeralda_editorial"),
   showWeekNumbers: z.boolean().default(false),
+  primary_color: hexColorSchema.optional(),
+  accent_color: hexColorSchema.optional(),
+  year_motto: z.string().trim().max(90).optional(),
+  monthly_quotes: z.record(z.string(), z.string().trim().max(90)).optional(),
   areaOverrides: z
     .partialRecord(lifeAreaSchema, areaStyleOverrideSchema)
     .optional(),

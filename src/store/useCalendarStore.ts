@@ -22,6 +22,10 @@ export interface CalendarStoreState {
   paper_size: PaperSize;
   week_start: WeekStart;
   palette: PaletteId;
+  primaryColor: string;
+  accentColor: string;
+  yearMotto: string;
+  monthlyQuotes: Record<string, string>;
   goals: CalendarGoalInput[];
   calendarId: string | null;
   draftToken: string | null;
@@ -33,6 +37,15 @@ export interface CalendarStoreState {
   setPaperSize: (size: PaperSize) => void;
   setWeekStart: (weekStart: WeekStart) => void;
   setPalette: (palette: PaletteId) => void;
+  setPrimaryColor: (hex: string) => void;
+  setAccentColor: (hex: string) => void;
+  setThemePreset: (input: {
+    paletteId: PaletteId;
+    primaryColor: string;
+    accentColor: string;
+  }) => void;
+  setYearMotto: (motto: string) => void;
+  setMonthlyQuote: (monthKey: string, quote: string) => void;
   setGoals: (goals: CalendarGoalInput[]) => void;
   addGoal: (goal: CalendarGoalInput) => void;
   updateGoal: (id: string, patch: Partial<CalendarGoalInput>) => void;
@@ -54,6 +67,10 @@ function getInitialState(locale: Locale = "es") {
     paper_size: getDefaultPaperSize(locale),
     week_start: getDefaultWeekStart(locale),
     palette: DEFAULT_PALETTE_ID,
+    primaryColor: "#065F46",
+    accentColor: "#059669",
+    yearMotto: "",
+    monthlyQuotes: {} as Record<string, string>,
     goals: [] as CalendarGoalInput[],
     calendarId: null as string | null,
     draftToken: null as string | null,
@@ -84,6 +101,15 @@ export const useCalendarStore = create<CalendarStoreState>()(
       setPaperSize: (paper_size) => set({ paper_size }),
       setWeekStart: (week_start) => set({ week_start }),
       setPalette: (palette) => set({ palette }),
+      setPrimaryColor: (primaryColor) => set({ primaryColor }),
+      setAccentColor: (accentColor) => set({ accentColor }),
+      setThemePreset: ({ paletteId, primaryColor, accentColor }) =>
+        set({ palette: paletteId, primaryColor, accentColor }),
+      setYearMotto: (yearMotto) => set({ yearMotto }),
+      setMonthlyQuote: (monthKey, quote) =>
+        set((state) => ({
+          monthlyQuotes: { ...state.monthlyQuotes, [monthKey]: quote },
+        })),
       setGoals: (goals) => set({ goals }),
       addGoal: (goal) =>
         set((state) => ({

@@ -3,18 +3,35 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { CalendarGoalInput } from "@/core/calendar-engine";
-import { PRINT_PALETTES } from "@/core/palettes";
+import {
+  suggestShortLabel,
+  type CalendarGoalInput,
+} from "@/core/calendar-engine";
+import {
+  clampPrintSafeColor,
+  getContrastRatio,
+  getReadableTextColor,
+} from "@/core/color-utils";
+import {
+  resolveTheme,
+  STRUCTURAL_THEME_PRESETS,
+} from "@/core/palettes";
+import {
+  getDefaultMonthlyQuote,
+  getDefaultYearMotto,
+  getMonthKey,
+  getNextQuote,
+  MONTHLY_QUOTES,
+  YEAR_MOTTOS,
+} from "@/core/quotes";
 import { CURATED_GOAL_TEMPLATES, type GoalTemplate } from "@/core/templates";
 import { Link, useRouter } from "@/i18n/navigation";
 import { buildHotmartCheckoutUrl } from "@/lib/hotmart";
 import {
   LIFE_AREAS,
-  PALETTE_IDS,
   isoDateStringSchema,
   type LifeArea,
   type Locale,
-  type PaletteId,
   type PaperSize,
   type WeekStart,
 } from "@/models/schemas/common.schema";
@@ -49,6 +66,9 @@ interface GoalFormState {
   area: LifeArea;
   kind: GoalKind;
   title: string;
+  short_label: string;
+  why: string;
+  template_id: string | null;
   start_date: string;
   end_date: string;
   frequency: "weekly" | "daily" | "monthly";
@@ -61,6 +81,9 @@ const DEFAULT_GOAL_FORM: GoalFormState = {
   area: "health",
   kind: "milestone",
   title: "",
+  short_label: "",
+  why: "",
+  template_id: null,
   start_date: "2027-02-10",
   end_date: "2027-02-28",
   frequency: "weekly",
@@ -81,6 +104,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
   const tAreas = useTranslations("areas");
   const tKinds = useTranslations("kinds");
   const tWeekdays = useTranslations("weekdaysShort");
+  const tMonths = useTranslations("months");
   const router = useRouter();
 
   const store = useCalendarStore();
@@ -92,6 +116,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
   const [openingCheckout, setOpeningCheckout] = useState(false);
+  const [quotesOpen, setQuotesOpen] = useState(false);
 
   // Hydrate persisted Zustand store from localStorage safely after mount
   useEffect(() => {
@@ -99,6 +124,9 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
       const current = useCalendarStore.getState();
       if (current.locale !== locale) {
         current.setLocale(locale, false);
+      }
+      if (!current.yearMotto) {
+        current.setYearMotto(getDefaultYearMotto(locale));
       }
       setHydrated(true);
     });
@@ -109,7 +137,9 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
     let channel: BroadcastChannel | null = null;
     if (typeof window !== "undefined" && "BroadcastChannel" in window) {
       channel = new BroadcastChannel(PAYMENT_BROADCAST_CHANNEL);
-      channel.onmessage = (event: MessageEvent<{ type?: string; calendarId?: string; isPremium?: boolean }>) => {
+      channel.onmessage = (
+        event: MessageEvent<{ type?: string; calendarId?: string; isPremium?: boolean }>
+      ) => {
         if (event.data?.type === "PAYMENT_APPROVED" && event.data.isPremium) {
           useCalendarStore.getState().setIsPremium(true);
         }
@@ -120,7 +150,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
       if (event.key !== CALENDAR_STORAGE_KEY || !event.newValue) return;
       try {
         const parsed = JSON.parse(event.newValue) as {
-          state?: { isPremium?: boolean; calendarId?: string | null };
+          state?: { isPremium?: boolean };
         };
         if (parsed.state?.isPremium) {
           useCalendarStore.getState().setIsPremium(true);
@@ -137,7 +167,26 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
     };
   }, []);
 
-  const palette = PRINT_PALETTES[store.palette];
+  const theme = useMemo(
+    () =>
+      resolveTheme(store.palette, {
+        primary_color: store.primaryColor,
+        accent_color: store.accentColor,
+      }),
+    [store.palette, store.primaryColor, store.accentColor]
+  );
+
+  const clampedPrimary = clampPrintSafeColor(store.primaryColor);
+  const clampedAccent = clampPrintSafeColor(store.accentColor);
+  const primaryContrast = getContrastRatio(
+    clampedPrimary,
+    getReadableTextColor(clampedPrimary)
+  ).toFixed(1);
+  const accentContrast = getContrastRatio(
+    clampedAccent,
+    getReadableTextColor(clampedAccent)
+  ).toFixed(1);
+
   const copy = useMemo(() => buildPdfCopy(locale, messages), [locale, messages]);
   const qrUrl = store.calendarId
     ? `${appOrigin.replace(/\/+$/, "")}/${locale}/c/${store.calendarId}`
@@ -153,6 +202,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
 
   const handleLocaleSwitch = (nextLocale: Locale) => {
     store.setLocale(nextLocale, true);
+    store.setYearMotto(getDefaultYearMotto(nextLocale));
     router.replace("/crear", { locale: nextLocale });
   };
 
@@ -163,6 +213,19 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
       return;
     }
     setStep((prev) => (prev < 3 ? ((prev + 1) as 1 | 2 | 3) : 3));
+  };
+
+  const handleRotateYearMotto = () => {
+    const next = getNextQuote(YEAR_MOTTOS[locale], store.yearMotto);
+    store.setYearMotto(next);
+  };
+
+  const handleRotateMonthQuote = (month: number) => {
+    const key = getMonthKey(month);
+    const current =
+      store.monthlyQuotes[key] || getDefaultMonthlyQuote(locale, month);
+    const next = getNextQuote(MONTHLY_QUOTES[locale][key] ?? [], current);
+    store.setMonthlyQuote(key, next);
   };
 
   const handleSubmitGoal = (e: React.FormEvent) => {
@@ -191,6 +254,17 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
       }
     }
 
+    const cleanShort =
+      goalForm.short_label.trim().slice(0, 20) ||
+      suggestShortLabel(trimmedTitle, 20);
+    const cleanWhy = goalForm.why.trim().slice(0, 160) || undefined;
+
+    const baseMeta = {
+      short_label: cleanShort,
+      ...(cleanWhy ? { why: cleanWhy } : {}),
+      ...(goalForm.template_id ? { template_id: goalForm.template_id } : {}),
+    };
+
     const goal: CalendarGoalInput = {
       id: goalForm.editingId ?? makeLocalId(),
       area: goalForm.area,
@@ -207,17 +281,19 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
         goalForm.kind === "habit"
           ? goalForm.frequency === "weekly"
             ? {
+                ...baseMeta,
                 frequency: "weekly",
                 daysOfWeek:
                   goalForm.daysOfWeek.length > 0 ? goalForm.daysOfWeek : [1],
               }
             : goalForm.frequency === "monthly"
               ? {
+                  ...baseMeta,
                   frequency: "monthly",
                   dayOfMonth: Math.min(31, Math.max(1, goalForm.dayOfMonth)),
                 }
-              : { frequency: "daily" }
-          : null,
+              : { ...baseMeta, frequency: "daily" }
+          : baseMeta,
     };
 
     if (goalForm.editingId) {
@@ -235,6 +311,9 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
       area: goal.area,
       kind: goal.kind,
       title: goal.title,
+      short_label: goal.rule_config?.short_label ?? suggestShortLabel(goal.title, 20),
+      why: goal.rule_config?.why ?? "",
+      template_id: goal.rule_config?.template_id ?? null,
       start_date: goal.start_date ?? "2027-02-10",
       end_date: goal.end_date ?? "2027-02-28",
       frequency: goal.rule_config?.frequency ?? "weekly",
@@ -267,7 +346,11 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
       title,
       start_date: tpl.start_date ?? null,
       end_date: tpl.end_date ?? null,
-      rule_config: tpl.rule_config ?? null,
+      rule_config: {
+        ...(tpl.rule_config ?? {}),
+        short_label: tpl.shortLabel[locale],
+        template_id: tpl.id,
+      },
     });
   };
 
@@ -279,6 +362,11 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
     setSaveMessage(null);
 
     const state = useCalendarStore.getState();
+    const cleanMonthlyQuotes: Record<string, string> = {};
+    for (const [k, v] of Object.entries(state.monthlyQuotes)) {
+      if (v.trim()) cleanMonthlyQuotes[k] = v.trim().slice(0, 90);
+    }
+
     const payload = {
       display_name: state.display_name.trim() || copy.brand,
       email: state.email.trim() || undefined,
@@ -288,6 +376,14 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
       theme_config: {
         paletteId: state.palette,
         showWeekNumbers: false,
+        primary_color: clampPrintSafeColor(state.primaryColor),
+        accent_color: clampPrintSafeColor(state.accentColor),
+        ...(state.yearMotto.trim()
+          ? { year_motto: state.yearMotto.trim().slice(0, 90) }
+          : {}),
+        ...(Object.keys(cleanMonthlyQuotes).length > 0
+          ? { monthly_quotes: cleanMonthlyQuotes }
+          : {}),
       },
       goals: state.goals.map((g) => ({
         area: g.area,
@@ -403,8 +499,11 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <span
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-xs font-bold text-white"
-              style={{ backgroundColor: palette.headerBg }}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-xs font-bold"
+              style={{
+                backgroundColor: theme.headerBg,
+                color: theme.headerInk,
+              }}
             >
               27
             </span>
@@ -485,7 +584,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
           </div>
         )}
 
-        {/* STEP 1: Format & Style */}
+        {/* STEP 1: Format, 2-tone Theme, Color Pickers & Year Motto */}
         {step === 1 && (
           <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs sm:p-7">
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -502,6 +601,30 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   {t("nameHint")}
                 </span>
               </label>
+
+              {/* Year Motto */}
+              <div className="md:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-sm font-semibold text-neutral-800">
+                    {t("yearMottoLabel")}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleRotateYearMotto}
+                    className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+                  >
+                    {t("changePhrase")}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  maxLength={90}
+                  value={store.yearMotto}
+                  onChange={(e) => store.setYearMotto(e.target.value)}
+                  placeholder={t("yearMottoPlaceholder")}
+                  className="mt-1.5 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm font-normal text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                />
+              </div>
 
               <label className="flex flex-col gap-1.5 text-sm font-semibold text-neutral-800">
                 {tCommon("paperLabel")}
@@ -527,47 +650,103 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                 </select>
               </label>
 
+              {/* 6 one-click 2-tone structural presets */}
               <div className="md:col-span-2">
                 <span className="block text-sm font-semibold text-neutral-800">
-                  {tCommon("paletteLabel")}
+                  {t("themePresetsLabel")}
                 </span>
-                <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {PALETTE_IDS.map((id: PaletteId) => {
-                    const p = PRINT_PALETTES[id];
-                    const selected = store.palette === id;
+                <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {STRUCTURAL_THEME_PRESETS.map((preset) => {
+                    const selected =
+                      store.primaryColor.toUpperCase() ===
+                        preset.primaryColor.toUpperCase() &&
+                      store.accentColor.toUpperCase() ===
+                        preset.accentColor.toUpperCase();
                     return (
                       <button
-                        key={id}
+                        key={preset.id}
                         type="button"
-                        onClick={() => store.setPalette(id)}
-                        className={`flex items-center justify-between rounded-lg border p-4 text-left transition ${
+                        onClick={() =>
+                          store.setThemePreset({
+                            paletteId: preset.paletteId,
+                            primaryColor: preset.primaryColor,
+                            accentColor: preset.accentColor,
+                          })
+                        }
+                        className={`flex items-center gap-3 rounded-lg border p-3.5 text-left transition ${
                           selected
                             ? "border-emerald-800 ring-2 ring-emerald-800/20"
                             : "border-neutral-200 hover:border-neutral-300"
                         }`}
                       >
-                        <div>
-                          <div className="text-sm font-bold text-neutral-900">
-                            {p.name[locale]}
-                          </div>
-                          <div className="mt-2 flex items-center gap-1.5">
-                            <span
-                              className="h-4 w-4 rounded-sm"
-                              style={{ backgroundColor: p.headerBg }}
-                            />
-                            {LIFE_AREAS.map((area) => (
-                              <span
-                                key={area}
-                                className="h-4 w-4 rounded-full"
-                                style={{ backgroundColor: p.areas[area].color }}
-                              />
-                            ))}
-                          </div>
+                        <div className="flex shrink-0 overflow-hidden rounded-md border border-neutral-200">
+                          <span
+                            className="h-8 w-5"
+                            style={{ backgroundColor: preset.primaryColor }}
+                          />
+                          <span
+                            className="h-8 w-5"
+                            style={{ backgroundColor: preset.accentColor }}
+                          />
                         </div>
+                        <span className="text-xs font-bold text-neutral-900">
+                          {preset.name[locale]}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
+              </div>
+
+              {/* 2 optional custom color pickers with contrast preview */}
+              <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-neutral-50 p-4 sm:grid-cols-2 md:col-span-2">
+                <label className="flex flex-col gap-1.5 text-xs font-semibold text-neutral-700">
+                  {t("primaryColorLabel")}
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="color"
+                      value={store.primaryColor}
+                      onChange={(e) => store.setPrimaryColor(e.target.value)}
+                      className="h-9 w-12 cursor-pointer rounded border border-neutral-300 bg-white p-0.5"
+                    />
+                    <span
+                      className="rounded px-2.5 py-1 text-xs font-bold"
+                      style={{
+                        backgroundColor: clampedPrimary,
+                        color: getReadableTextColor(clampedPrimary),
+                      }}
+                    >
+                      2027 · {clampedPrimary}
+                    </span>
+                    <span className="text-[11px] font-normal text-neutral-500">
+                      WCAG {primaryContrast}:1
+                    </span>
+                  </div>
+                </label>
+
+                <label className="flex flex-col gap-1.5 text-xs font-semibold text-neutral-700">
+                  {t("accentColorLabel")}
+                  <div className="flex items-center gap-2.5">
+                    <input
+                      type="color"
+                      value={store.accentColor}
+                      onChange={(e) => store.setAccentColor(e.target.value)}
+                      className="h-9 w-12 cursor-pointer rounded border border-neutral-300 bg-white p-0.5"
+                    />
+                    <span
+                      className="rounded px-2.5 py-1 text-xs font-bold"
+                      style={{
+                        backgroundColor: clampedAccent,
+                        color: getReadableTextColor(clampedAccent),
+                      }}
+                    >
+                      Q2 · {clampedAccent}
+                    </span>
+                    <span className="text-[11px] font-normal text-neutral-500">
+                      WCAG {accentContrast}:1
+                    </span>
+                  </div>
+                </label>
               </div>
             </div>
 
@@ -583,7 +762,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
           </section>
         )}
 
-        {/* STEP 2: Areas & Goals CRUD + Curated Templates */}
+        {/* STEP 2: Areas & Goals CRUD + Short Label + Why + Curated Templates */}
         {step === 2 && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Goal Form */}
@@ -631,11 +810,54 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   <input
                     type="text"
                     value={goalForm.title}
-                    onChange={(e) =>
-                      setGoalForm((p) => ({ ...p, title: e.target.value }))
-                    }
+                    onChange={(e) => {
+                      const nextTitle = e.target.value;
+                      setGoalForm((p) => ({
+                        ...p,
+                        title: nextTitle,
+                        short_label:
+                          p.short_label === "" ||
+                          p.short_label === suggestShortLabel(p.title, 20)
+                            ? suggestShortLabel(nextTitle, 20)
+                            : p.short_label,
+                      }));
+                    }}
                     placeholder={t("goalTitlePlaceholder")}
                     maxLength={160}
+                    className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                  />
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                  {t("shortLabelField")}
+                  <input
+                    type="text"
+                    value={goalForm.short_label}
+                    onChange={(e) =>
+                      setGoalForm((p) => ({
+                        ...p,
+                        short_label: e.target.value.slice(0, 20),
+                      }))
+                    }
+                    maxLength={20}
+                    placeholder={suggestShortLabel(goalForm.title, 20) || "Carrera 10K"}
+                    className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                  />
+                  <span className="text-[11px] font-normal text-neutral-500">
+                    {t("shortLabelHint")} ({goalForm.short_label.length}/20)
+                  </span>
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
+                  {t("whyField")}
+                  <textarea
+                    rows={2}
+                    maxLength={160}
+                    value={goalForm.why}
+                    onChange={(e) =>
+                      setGoalForm((p) => ({ ...p, why: e.target.value }))
+                    }
+                    placeholder={t("whyPlaceholder")}
                     className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
                   />
                 </label>
@@ -779,7 +1001,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                 ) : (
                   <ul className="mt-4 space-y-2.5">
                     {store.goals.map((goal) => {
-                      const visual = palette.areas[goal.area];
+                      const visual = theme.areas[goal.area];
                       return (
                         <li
                           key={goal.id}
@@ -790,7 +1012,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                           }}
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 text-xs">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
                               <span
                                 className="font-bold"
                                 style={{ color: visual.color }}
@@ -801,12 +1023,9 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                               <span className="text-neutral-500">
                                 {tKinds(goal.kind)}
                               </span>
-                              {goal.start_date && (
-                                <span className="text-neutral-400">
-                                  {goal.start_date}
-                                  {goal.end_date && goal.end_date !== goal.start_date
-                                    ? ` → ${goal.end_date}`
-                                    : ""}
+                              {goal.rule_config?.short_label && (
+                                <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600">
+                                  {goal.rule_config.short_label}
                                 </span>
                               )}
                             </div>
@@ -849,7 +1068,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
 
                 <div className="mt-3 flex flex-wrap gap-2">
                   {CURATED_GOAL_TEMPLATES.map((tpl) => {
-                    const visual = palette.areas[tpl.area];
+                    const visual = theme.areas[tpl.area];
                     const title = tpl.title[locale];
                     const alreadyAdded = store.goals.some(
                       (g) => g.title === title && g.area === tpl.area
@@ -871,9 +1090,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                           style={{ backgroundColor: visual.color }}
                         />
                         <span>{title}</span>
-                        {alreadyAdded && (
-                          <span className="font-bold">✓</span>
-                        )}
+                        {alreadyAdded && <span className="font-bold">✓</span>}
                       </button>
                     );
                   })}
@@ -900,7 +1117,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
           </div>
         )}
 
-        {/* STEP 3: Live PDF Preview + Save + Hotmart Checkout */}
+        {/* STEP 3: Monthly quotes accordion + Live PDF Preview + 2 downloads + Hotmart */}
         {step === 3 && (
           <div className="space-y-6">
             <section className="grid grid-cols-1 gap-5 rounded-xl border border-neutral-200 bg-white p-5 shadow-xs lg:grid-cols-12">
@@ -978,18 +1195,79 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
               </div>
             </section>
 
+            {/* Optional collapsible accordion for the 12 monthly motivational phrases */}
+            <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xs">
+              <button
+                type="button"
+                onClick={() => setQuotesOpen((v) => !v)}
+                className="flex w-full items-center justify-between px-5 py-3.5 text-left text-sm font-bold text-neutral-900 hover:bg-neutral-50"
+              >
+                <span>{t("monthlyQuotesTitle")}</span>
+                <span className="text-xs font-semibold text-neutral-500">
+                  {quotesOpen ? "−" : "+"}
+                </span>
+              </button>
+
+              {quotesOpen && (
+                <div className="border-t border-neutral-200 p-5">
+                  <p className="mb-4 text-xs text-neutral-500">
+                    {t("monthlyQuotesSubtitle")}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => {
+                      const key = getMonthKey(m);
+                      const val =
+                        store.monthlyQuotes[key] ??
+                        getDefaultMonthlyQuote(locale, m);
+                      return (
+                        <div key={key} className="flex flex-col gap-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-neutral-700">
+                              {tMonths(String(m))}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRotateMonthQuote(m)}
+                              className="text-[11px] font-semibold text-emerald-800 hover:underline"
+                            >
+                              {t("changePhrase")}
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            maxLength={90}
+                            value={val}
+                            onChange={(e) =>
+                              store.setMonthlyQuote(key, e.target.value)
+                            }
+                            className="rounded-md border border-neutral-300 px-2.5 py-1.5 text-xs text-neutral-900"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+
             <PdfPreviewClient
               displayName={store.display_name.trim() || copy.brand}
               paperSize={store.paper_size}
               weekStart={store.week_start}
               paletteId={store.palette}
+              primaryColor={clampedPrimary}
+              accentColor={clampedAccent}
+              yearMotto={store.yearMotto.trim() || undefined}
+              monthlyQuotes={store.monthlyQuotes}
               goals={store.goals}
               qrUrl={qrUrl}
               copy={copy}
               isWatermark={!store.isPremium}
-              downloadLabel={
-                store.isPremium ? t("downloadClean") : t("downloadFree")
-              }
+              downloadLabel={t("downloadCalendarBtn")}
+              actionBookLabel={t("downloadActionBookBtn")}
+              actionBookFileName={`mi-plan-accion-2027-${locale}-${store.paper_size}${
+                store.isPremium ? "" : "-preview"
+              }.pdf`}
               generatingLabel={tCommon("generating")}
               fileName={`calendario-metas-2027-${locale}-${store.paper_size}${
                 store.isPremium ? "" : "-preview"
