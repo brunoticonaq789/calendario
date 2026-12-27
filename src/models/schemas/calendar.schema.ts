@@ -21,7 +21,7 @@ export const createCalendarInputSchema = z.object({
   paper_size: paperSizeSchema.optional(),
   week_start: weekStartSchema.optional(),
   theme_config: themeConfigSchema.default({
-    paletteId: "terracota_editorial",
+    paletteId: "esmeralda_editorial",
     showWeekNumbers: false,
   }),
   goals: z.array(createGoalInputSchema).max(200).optional(),

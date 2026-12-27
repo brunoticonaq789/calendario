@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRINT_PALETTES } from "@/core/palettes";
+import { DEFAULT_PALETTE_ID, PRINT_PALETTES } from "@/core/palettes";
 import {
   createGoalInputSchema,
   isoDateStringSchema,
@@ -8,8 +8,13 @@ import {
 } from "@/core/schemas";
 
 describe("palettes and schemas", () => {
-  it("defines exactly 2 print-safe palettes with unique shapes per area", () => {
+  it("defines exactly 2 print-safe palettes with esmeralda_editorial as default and unique shapes per area", () => {
     expect(PALETTE_IDS).toHaveLength(2);
+    expect(DEFAULT_PALETTE_ID).toBe("esmeralda_editorial");
+    expect(PRINT_PALETTES.esmeralda_editorial.paperBg).toBe("#FFFFFF");
+    expect(PRINT_PALETTES.esmeralda_editorial.headerBg).toBe("#065F46");
+    expect(PRINT_PALETTES.esmeralda_editorial.accent).toBe("#059669");
+
     for (const id of PALETTE_IDS) {
       const palette = PRINT_PALETTES[id];
       const shapes = LIFE_AREAS.map((area) => palette.areas[area].shape);

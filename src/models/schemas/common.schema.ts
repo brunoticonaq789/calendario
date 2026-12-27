@@ -28,8 +28,8 @@ export const goalShapeSchema = z.enum(GOAL_SHAPES);
 export type GoalShape = z.infer<typeof goalShapeSchema>;
 
 export const PALETTE_IDS = [
+  "esmeralda_editorial",
   "terracota_editorial",
-  "botanico_mineral",
 ] as const;
 export const paletteIdSchema = z.enum(PALETTE_IDS);
 export type PaletteId = z.infer<typeof paletteIdSchema>;
@@ -91,7 +91,7 @@ export const areaStyleOverrideSchema = z.object({
 });
 
 export const themeConfigSchema = z.object({
-  paletteId: paletteIdSchema.default("terracota_editorial"),
+  paletteId: paletteIdSchema.default("esmeralda_editorial"),
   showWeekNumbers: z.boolean().default(false),
   areaOverrides: z
     .partialRecord(lifeAreaSchema, areaStyleOverrideSchema)
