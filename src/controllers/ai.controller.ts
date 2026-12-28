@@ -167,7 +167,8 @@ export const aiController = {
     }
 
     if (!isGeminiConfigured()) {
-      return { status: 200, body: { fallback: true } };
+      console.warn("[ai.parseGoals] Gemini is not configured (missing API key)");
+      return { status: 200, body: { fallback: true, error: "not_configured" } };
     }
 
     const { text, locale } = parsedReq.data;
@@ -191,12 +192,21 @@ export const aiController = {
       schema: PARSE_GOALS_JSON_SCHEMA,
     });
     if (!rawAi) {
-      return { status: 200, body: { fallback: true } };
+      console.warn("[ai.parseGoals] generateStructuredJson returned null");
+      return { status: 200, body: { fallback: true, error: "ai_null" } };
     }
 
     const validated = aiParseGoalsRawResponseSchema.safeParse(rawAi);
     if (!validated.success) {
-      return { status: 200, body: { fallback: true } };
+      console.warn(
+        "[ai.parseGoals] Zod validation failed:",
+        JSON.stringify(validated.error.issues, null, 2)
+      );
+      console.warn(
+        "[ai.parseGoals] Raw AI payload:",
+        JSON.stringify(rawAi, null, 2)
+      );
+      return { status: 200, body: { fallback: true, error: "schema_failed" } };
     }
 
     const goals = validated.data.goals.map(clampParsedGoal);
@@ -219,11 +229,11 @@ export const aiController = {
     const merged =
       rawInput && typeof rawInput === "object"
         ? {
-            ...(rawInput as Record<string, unknown>),
-            ...(headerDraftToken?.trim()
-              ? { draftToken: headerDraftToken.trim() }
-              : {}),
-          }
+          ...(rawInput as Record<string, unknown>),
+          ...(headerDraftToken?.trim()
+            ? { draftToken: headerDraftToken.trim() }
+            : {}),
+        }
         : rawInput;
 
     const parsedReq = actionPlanRequestSchema.safeParse(merged);
