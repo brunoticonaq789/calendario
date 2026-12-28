@@ -34,6 +34,38 @@ export interface MonthlyPackProps {
   isWatermark?: boolean;
 }
 
+const CURRENCY_SYMBOL: Record<string, string> = {
+  BOB: "Bs",
+  USD: "$",
+  BRL: "R$",
+};
+
+function formatCompactAmount(value: unknown, currency: unknown): string | null {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const code = typeof currency === "string" ? currency.toUpperCase() : "USD";
+  const sym = CURRENCY_SYMBOL[code] ?? code;
+  const formatted = num.toLocaleString("en-US", {
+    maximumFractionDigits: num % 1 === 0 ? 0 : 2,
+  });
+  return `${sym} ${formatted}`;
+}
+
+function getGoalFinancialBadge(
+  goal: MonthGoalSummary,
+  goalsById: Map<string, CalendarGoalInput>
+): string | null {
+  const full = goalsById.get(goal.goalId);
+  const cfg = (full?.rule_config ?? goal.rule_config) as
+    | Record<string, unknown>
+    | undefined;
+  if (!cfg) return null;
+  return formatCompactAmount(
+    cfg.target_amount ?? cfg.financial_target ?? cfg.amount,
+    cfg.currency
+  );
+}
+
 const styles = StyleSheet.create({
   page: {
     fontFamily: PDF_FONT_FAMILY,
@@ -220,6 +252,20 @@ const styles = StyleSheet.create({
     fontWeight: 700,
     flex: 1,
   },
+  goalBadgesWrap: {
+    display: "flex",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  moneyMicroBadge: {
+    fontSize: 5.4,
+    fontWeight: 700,
+    paddingHorizontal: 3,
+    paddingVertical: 0.9,
+    borderRadius: 2,
+    borderWidth: 0.5,
+  },
   goalMetaTag: {
     fontSize: 5.6,
   },
@@ -284,6 +330,7 @@ function MonthlySheet({
   theme,
   copy,
   quote,
+  goalsById,
   isWatermark,
 }: {
   month: MonthGrid;
@@ -292,6 +339,7 @@ function MonthlySheet({
   theme: ResolvedTheme;
   copy: PdfCopy;
   quote: string;
+  goalsById: Map<string, CalendarGoalInput>;
   isWatermark: boolean;
 }) {
   const spec = getPaperSpec(paperSize, "portrait");
@@ -311,7 +359,7 @@ function MonthlySheet({
   const gridFrameH =
     innerH - headerH - gap0 - quoteH - gap1 - bottomH - gap2 - footerH - gap3;
   const gridBodyH = gridFrameH - weekdayBarH;
-  const rowH = gridBodyH / month.rowCount; // Dynamic 4 / 5 / 6 rows exact height
+  const rowH = gridBodyH / month.rowCount;
 
   const monthName = copy.months[String(month.month)] ?? String(month.month);
   const paperLabel =
@@ -319,7 +367,6 @@ function MonthlySheet({
   const safeName = displayName.trim() || copy.brand;
   const isEs = copy.locale === "es";
 
-  // Keep strictly single page: cap visible monthly checklist rows to fit bottom box cleanly
   const listedGoals = month.monthGoals.slice(0, 7);
   const extraListedGoals = Math.max(0, month.monthGoals.length - 7);
 
@@ -519,7 +566,6 @@ function MonthlySheet({
                       ) : null}
                     </View>
 
-                    {/* Strictly short_label only (max 2 labels per cell, never cut mid-word) */}
                     <View style={styles.labelsStack}>
                       {cell.visibleLabels.slice(0, 2).map((entry) => {
                         const visual = theme.areas[entry.area];
@@ -540,10 +586,7 @@ function MonthlySheet({
                               size={5.2}
                             />
                             <Text
-                              style={[
-                                styles.labelText,
-                                { color: theme.ink },
-                              ]}
+                              style={[styles.labelText, { color: theme.ink }]}
                             >
                               {entry.shortLabel}
                             </Text>
@@ -558,7 +601,7 @@ function MonthlySheet({
           ))}
         </View>
 
-        {/* Bottom row: "Metas de este mes" (full titles + [ ] checkboxes) + Notes */}
+        {/* Bottom row: "Metas de este mes" + Notes */}
         <View
           style={[
             styles.bottomRow,
@@ -587,6 +630,7 @@ function MonthlySheet({
             ) : (
               listedGoals.map((goal) => {
                 const visual = theme.areas[goal.area];
+                const moneyBadge = getGoalFinancialBadge(goal, goalsById);
                 return (
                   <View key={goal.goalId} style={styles.goalRow}>
                     <Svg width={7.5} height={7.5} viewBox="0 0 10 10">
@@ -614,11 +658,30 @@ function MonthlySheet({
                       >
                         {goal.title}
                       </Text>
-                      <Text
-                        style={[styles.goalMetaTag, { color: theme.mutedInk }]}
-                      >
-                        {formatGoalScheduleBadge(goal, copy)}
-                      </Text>
+                      <View style={styles.goalBadgesWrap}>
+                        {moneyBadge ? (
+                          <Text
+                            style={[
+                              styles.moneyMicroBadge,
+                              {
+                                color: visual.color,
+                                borderColor: visual.color,
+                                backgroundColor: visual.tintBg,
+                              },
+                            ]}
+                          >
+                            {moneyBadge}
+                          </Text>
+                        ) : null}
+                        <Text
+                          style={[
+                            styles.goalMetaTag,
+                            { color: theme.mutedInk },
+                          ]}
+                        >
+                          {formatGoalScheduleBadge(goal, copy)}
+                        </Text>
+                      </View>
                     </View>
                   </View>
                 );
@@ -655,10 +718,7 @@ function MonthlySheet({
             {[0, 1, 2, 3, 4].map((lineIdx) => (
               <View
                 key={lineIdx}
-                style={[
-                  styles.noteLine,
-                  { borderBottomColor: theme.gridLine },
-                ]}
+                style={[styles.noteLine, { borderBottomColor: theme.gridLine }]}
               />
             ))}
           </View>
@@ -731,6 +791,7 @@ export function MonthlyPack({
     accent_color: accentColor,
   });
   const yearCalendar = buildYearCalendar(CALENDAR_YEAR, weekStart, goals);
+  const goalsById = new Map(goals.map((g) => [g.id, g]));
 
   return (
     <>
@@ -748,6 +809,7 @@ export function MonthlyPack({
             theme={theme}
             copy={copy}
             quote={quote}
+            goalsById={goalsById}
             isWatermark={isWatermark}
           />
         );

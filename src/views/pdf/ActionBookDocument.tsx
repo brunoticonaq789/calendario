@@ -29,6 +29,29 @@ export interface ActionBookDocumentProps {
   isWatermark?: boolean;
 }
 
+const CURRENCY_SYMBOL: Record<string, string> = {
+  BOB: "Bs",
+  USD: "$",
+  BRL: "R$",
+};
+
+function parseGoalFinancialTarget(
+  goal: CalendarGoalInput
+): { amount: number; currency: string; formatted: string } | null {
+  const cfg = goal.rule_config as Record<string, unknown> | undefined;
+  if (!cfg) return null;
+  const raw = cfg.target_amount ?? cfg.financial_target ?? cfg.amount;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  const currency =
+    typeof cfg.currency === "string" ? cfg.currency.toUpperCase() : "USD";
+  const sym = CURRENCY_SYMBOL[currency] ?? currency;
+  const formatted = `${sym} ${num.toLocaleString("en-US", {
+    maximumFractionDigits: num % 1 === 0 ? 0 : 2,
+  })}`;
+  return { amount: num, currency, formatted };
+}
+
 const styles = StyleSheet.create({
   page: {
     fontFamily: PDF_FONT_FAMILY,
@@ -226,6 +249,20 @@ const styles = StyleSheet.create({
     fontWeight: 700,
     flex: 1,
   },
+  actionMetaWrap: {
+    display: "flex",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  moneyBadge: {
+    fontSize: 7,
+    fontWeight: 700,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 2,
+    borderWidth: 0.6,
+  },
   actionMeta: {
     fontSize: 7.2,
     fontWeight: 700,
@@ -363,10 +400,6 @@ function getKindStrategicTip(kind: CalendarGoalInput["kind"], locale: Locale): s
     : "Associe este hábito a uma rotina já existente e use a regra de nunca falhar duas vezes seguidas.";
 }
 
-/**
- * Separate printable Mini Libro PDF: "Mi Plan de Acción 2027" / "Meu Plano de Ação 2027".
- * Uses true Letter or A4 dimensions, static Inter font, 2-tone structural theme, zero emojis.
- */
 export function ActionBookDocument({
   displayName,
   paperSize,
@@ -397,9 +430,25 @@ export function ActionBookDocument({
     growth: 0,
     creativity: 0,
   };
+  const totalsByCurrency: Record<string, number> = {};
+
   for (const g of goals) {
     countsByArea[g.area] += 1;
+    const fin = parseGoalFinancialTarget(g);
+    if (fin) {
+      totalsByCurrency[fin.currency] =
+        (totalsByCurrency[fin.currency] ?? 0) + fin.amount;
+    }
   }
+
+  const currencySummaries = Object.entries(totalsByCurrency).map(
+    ([code, total]) => {
+      const sym = CURRENCY_SYMBOL[code] ?? code;
+      return `${sym} ${total.toLocaleString("en-US", {
+        maximumFractionDigits: total % 1 === 0 ? 0 : 2,
+      })} (${code})`;
+    }
+  );
 
   const activeAreasCount = LIFE_AREAS.filter((a) => countsByArea[a] > 0).length;
   const emptyAreas = LIFE_AREAS.filter((a) => countsByArea[a] === 0);
@@ -419,9 +468,7 @@ export function ActionBookDocument({
       q2: isEs
         ? "¿Qué obstáculos frenaron mi progreso y cómo simplifico?"
         : "Quais obstáculos travaram o avanço e como simplificar?",
-      q3: isEs
-        ? "Mi ajuste principal para Q2:"
-        : "Meu principal ajuste para o Q2:",
+      q3: isEs ? "Mi ajuste principal para Q2:" : "Meu principal ajuste para o Q2:",
     },
     {
       code: "Q2",
@@ -447,9 +494,7 @@ export function ActionBookDocument({
       q2: isEs
         ? "¿Qué hábitos diarios ya se volvieron parte de mi identidad?"
         : "Quais hábitos diários já viraram parte da minha rotina?",
-      q3: isEs
-        ? "Los 3 cierres clave para Q4:"
-        : "Os 3 fechamentos-chave para o Q4:",
+      q3: isEs ? "Los 3 cierres clave para Q4:" : "Os 3 fechamentos-chave para o Q4:",
     },
     {
       code: "Q4",
@@ -461,9 +506,7 @@ export function ActionBookDocument({
       q2: isEs
         ? "¿Qué aprendizaje clave me llevo para diseñar 2028?"
         : "Qual aprendizado levo para planejar 2028?",
-      q3: isEs
-        ? "Una palabra guía para mi próximo año:"
-        : "Uma palavra-guia para o próximo ano:",
+      q3: isEs ? "Una palabra guía para mi próximo año:" : "Uma palavra-guia para o próximo ano:",
     },
   ];
 
@@ -718,6 +761,28 @@ export function ActionBookDocument({
             })}
           </View>
 
+          {currencySummaries.length > 0 ? (
+            <View
+              style={[
+                styles.noteCard,
+                {
+                  borderColor: theme.gridLine,
+                  borderLeftColor: theme.areas.finance.color,
+                  backgroundColor: theme.areas.finance.tintBg,
+                },
+              ]}
+            >
+              <Text style={[styles.noteTitle, { color: theme.headerBg }]}>
+                {isEs
+                  ? "Total de metas financieras registradas"
+                  : "Total de metas financeiras registradas"}
+              </Text>
+              <Text style={[styles.noteBody, { color: theme.ink }]}>
+                {currencySummaries.join(" · ")}
+              </Text>
+            </View>
+          ) : null}
+
           {emptyAreas.length > 0 ? (
             <View
               style={[
@@ -737,11 +802,11 @@ export function ActionBookDocument({
               <Text style={[styles.noteBody, { color: theme.ink }]}>
                 {isEs
                   ? `Las siguientes áreas están en 0: ${emptyAreas
-                      .map((a) => copy.areas[a])
-                      .join(", ")}. Si es una decisión intencional para proteger tu enfoque en 2027, ¡excelente! Si no, puedes agregar un solo hábito pequeño en el editor.`
+                    .map((a) => copy.areas[a])
+                    .join(", ")}. Si es una decisión intencional para proteger tu enfoque en 2027, ¡excelente! Si no, puedes agregar un solo hábito pequeño en el editor.`
                   : `As seguintes áreas estão em 0: ${emptyAreas
-                      .map((a) => copy.areas[a])
-                      .join(", ")}. Se for uma escolha intencional para manter foco em 2027, excelente! Caso contrário, experimente incluir um único hábito simples.`}
+                    .map((a) => copy.areas[a])
+                    .join(", ")}. Se for uma escolha intencional para manter foco em 2027, excelente! Caso contrário, experimente incluir um único hábito simples.`}
               </Text>
             </View>
           ) : (
@@ -792,13 +857,16 @@ export function ActionBookDocument({
             ))}
           </View>
 
-          <View
-            style={[styles.pageFooter, { borderTopColor: theme.gridLine }]}
-          >
+          <View style={[styles.pageFooter, { borderTopColor: theme.gridLine }]}>
             <Text style={[styles.pageFooterText, { color: theme.mutedInk }]}>
               {bookTitle} · {safeName}
             </Text>
-            <Text style={[styles.pageFooterText, { color: theme.headerBg, fontWeight: 700 }]}>
+            <Text
+              style={[
+                styles.pageFooterText,
+                { color: theme.headerBg, fontWeight: 700 },
+              ]}
+            >
               {isEs ? "Radiografía" : "Radiografia"}
             </Text>
           </View>
@@ -888,6 +956,7 @@ export function ActionBookDocument({
                     goal.rule_config?.template_id
                   );
                   const whyText = goal.rule_config?.why?.trim();
+                  const finTarget = parseGoalFinancialTarget(goal);
 
                   return (
                     <View
@@ -908,18 +977,34 @@ export function ActionBookDocument({
                         >
                           {goal.title}
                         </Text>
-                        <Text
-                          style={[
-                            styles.actionMeta,
-                            {
-                              backgroundColor: visual.tintBg,
-                              color: visual.color,
-                            },
-                          ]}
-                        >
-                          {copy.kinds[goal.kind]} ·{" "}
-                          {formatGoalWhen(goal, copy.locale)}
-                        </Text>
+                        <View style={styles.actionMetaWrap}>
+                          {finTarget ? (
+                            <Text
+                              style={[
+                                styles.moneyBadge,
+                                {
+                                  color: visual.color,
+                                  borderColor: visual.color,
+                                  backgroundColor: visual.tintBg,
+                                },
+                              ]}
+                            >
+                              {finTarget.formatted}
+                            </Text>
+                          ) : null}
+                          <Text
+                            style={[
+                              styles.actionMeta,
+                              {
+                                backgroundColor: visual.tintBg,
+                                color: visual.color,
+                              },
+                            ]}
+                          >
+                            {copy.kinds[goal.kind]} ·{" "}
+                            {formatGoalWhen(goal, copy.locale)}
+                          </Text>
+                        </View>
                       </View>
 
                       <Text

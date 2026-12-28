@@ -21,7 +21,7 @@ const PdfPreviewClient = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[78vh] w-full items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500">
+      <div className="flex h-[78vh] w-full items-center justify-center rounded-xl border border-dashed border-neutral-300 bg-white text-sm text-neutral-500">
         Cargando visor PDF vectorial…
       </div>
     ),
@@ -35,6 +35,7 @@ export interface PdfPreviewViewProps {
 export function PdfPreviewView({ messages }: PdfPreviewViewProps) {
   const locale = useLocale() as Locale;
   const t = useTranslations("common");
+  const isPt = locale === "pt-BR";
 
   const [displayName, setDisplayName] = useState(
     locale === "es" ? "Sofía Méndez — Edición Ñ" : "João Conceição — Edição 2027"
@@ -50,7 +51,9 @@ export function PdfPreviewView({ messages }: PdfPreviewViewProps) {
 
   const copy = useMemo(() => buildPdfCopy(locale, messages), [locale, messages]);
   const goals = useMemo(() => buildSampleGoals(locale), [locale]);
-  const fileName = `calendario-metas-2027-${locale}-${paperSize}${isWatermark ? "-preview" : ""}.pdf`;
+  const suffix = isWatermark ? "-preview" : "";
+  const fileName = `calendario-metas-2027-${locale}-${paperSize}${suffix}.pdf`;
+  const actionBookFileName = `mi-plan-accion-2027-${locale}-${paperSize}${suffix}.pdf`;
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -71,22 +74,20 @@ export function PdfPreviewView({ messages }: PdfPreviewViewProps) {
           <Link
             href="/pdf-preview"
             locale="es"
-            className={`rounded-md border px-3 py-1.5 text-sm font-medium ${
-              locale === "es"
+            className={`rounded-md border px-3 py-1.5 text-sm font-medium ${locale === "es"
                 ? "border-emerald-800 bg-emerald-800 text-white"
                 : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
-            }`}
+              }`}
           >
             ES
           </Link>
           <Link
             href="/pdf-preview"
             locale="pt-BR"
-            className={`rounded-md border px-3 py-1.5 text-sm font-medium ${
-              locale === "pt-BR"
+            className={`rounded-md border px-3 py-1.5 text-sm font-medium ${locale === "pt-BR"
                 ? "border-emerald-800 bg-emerald-800 text-white"
                 : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
-            }`}
+              }`}
           >
             PT-BR
           </Link>
@@ -100,7 +101,7 @@ export function PdfPreviewView({ messages }: PdfPreviewViewProps) {
       </div>
 
       {/* Controls */}
-      <section className="mb-6 grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5">
+      <section className="mb-6 grid grid-cols-1 gap-4 rounded-xl border border-neutral-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5">
         <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
           {t("displayNameLabel")}
           <input
@@ -155,11 +156,10 @@ export function PdfPreviewView({ messages }: PdfPreviewViewProps) {
           <button
             type="button"
             onClick={() => setIsWatermark((prev) => !prev)}
-            className={`rounded-md border px-3 py-1.5 text-sm font-medium transition ${
-              isWatermark
-                ? "border-emerald-800 bg-emerald-50 text-emerald-900"
-                : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
-            }`}
+            className={`rounded-md border px-3 py-1.5 text-sm font-medium transition ${isWatermark
+                ? "border-amber-600 bg-amber-50 text-amber-900"
+                : "border-emerald-800 bg-emerald-50 text-emerald-900"
+              }`}
           >
             {isWatermark ? t("on") : t("off")}
           </button>
@@ -175,7 +175,12 @@ export function PdfPreviewView({ messages }: PdfPreviewViewProps) {
         qrUrl={`https://calendariometas2027.app/${locale}/pdf-preview`}
         copy={copy}
         isWatermark={isWatermark}
+        isPremium={!isWatermark}
         downloadLabel={t("downloadPdf")}
+        actionBookLabel={
+          isPt ? "Baixar Livro de Metas 2027" : "Descargar Libro de Metas 2027"
+        }
+        actionBookFileName={actionBookFileName}
         generatingLabel={t("generating")}
         fileName={fileName}
       />

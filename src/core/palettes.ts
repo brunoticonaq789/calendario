@@ -17,6 +17,14 @@ export interface AreaVisual {
   readonly tintBg: string;
 }
 
+export interface CosmicAreaVisual {
+  readonly glow: string;
+  readonly stroke: string;
+  readonly pendingStroke: string;
+  readonly fillApproved: string;
+  readonly fillPending: string;
+}
+
 export interface PrintPalette {
   readonly id: PaletteId;
   readonly name: Record<"es" | "pt-BR", string>;
@@ -43,6 +51,55 @@ export const FIXED_AREA_VISUALS: Record<LifeArea, AreaVisual> = {
   relationships: { color: "#9F3A38", tintBg: "#F7EBEB", shape: "star" },
   growth: { color: "#5B3E7A", tintBg: "#F1ECF6", shape: "triangle" },
   creativity: { color: "#0E6470", tintBg: "#E8F3F5", shape: "hexagon" },
+} as const;
+
+/**
+ * Luminous web-only palette for the futuristic/cosmic UI and Phase 2 hexagons.
+ * Never used inside the printable PDF so toner usage and contrast stay safe.
+ */
+export const COSMIC_AREA_VISUALS: Record<LifeArea, CosmicAreaVisual> = {
+  health: {
+    glow: "#34D399",
+    stroke: "#10B981",
+    pendingStroke: "#FBBF24",
+    fillApproved: "rgba(16, 185, 129, 0.35)",
+    fillPending: "rgba(251, 191, 36, 0.22)",
+  },
+  finance: {
+    glow: "#FBBF24",
+    stroke: "#F59E0B",
+    pendingStroke: "#FDE68A",
+    fillApproved: "rgba(245, 158, 11, 0.35)",
+    fillPending: "rgba(253, 230, 138, 0.2)",
+  },
+  career: {
+    glow: "#38BDF8",
+    stroke: "#0EA5E9",
+    pendingStroke: "#FBBF24",
+    fillApproved: "rgba(14, 165, 233, 0.35)",
+    fillPending: "rgba(251, 191, 36, 0.22)",
+  },
+  relationships: {
+    glow: "#FB7185",
+    stroke: "#F43F5E",
+    pendingStroke: "#FBBF24",
+    fillApproved: "rgba(244, 63, 94, 0.35)",
+    fillPending: "rgba(251, 191, 36, 0.22)",
+  },
+  growth: {
+    glow: "#A78BFA",
+    stroke: "#8B5CF6",
+    pendingStroke: "#FBBF24",
+    fillApproved: "rgba(139, 92, 246, 0.38)",
+    fillPending: "rgba(251, 191, 36, 0.22)",
+  },
+  creativity: {
+    glow: "#22D3EE",
+    stroke: "#06B6D4",
+    pendingStroke: "#FBBF24",
+    fillApproved: "rgba(6, 182, 212, 0.35)",
+    fillPending: "rgba(251, 191, 36, 0.22)",
+  },
 } as const;
 
 export interface StructuralThemePreset {
@@ -119,10 +176,6 @@ export const STRUCTURAL_THEME_PRESETS: readonly StructuralThemePreset[] = [
   },
 ] as const;
 
-/**
- * Exactly 2 base print-safe palettes (no neon RGB values).
- * Primary palette: `esmeralda_editorial` (pure white, #065F46 header, #059669 accent).
- */
 export const PRINT_PALETTES: Record<PaletteId, PrintPalette> = {
   esmeralda_editorial: {
     id: "esmeralda_editorial",
@@ -179,11 +232,6 @@ export function getAreaVisual(
   return PRINT_PALETTES[paletteId].areas[area];
 }
 
-/**
- * Resolves the effective structural theme applying optional `primary_color` and
- * `accent_color` overrides with print-safe clamping and automatic WCAG text contrast.
- * Area colors/shapes stay fixed so all 6 life areas remain distinguishable.
- */
 export function resolveTheme(
   paletteId: PaletteId,
   overrides?: Pick<ThemeConfig, "primary_color" | "accent_color">

@@ -9,6 +9,10 @@ export const GOAL_KINDS = ["milestone", "habit", "phase"] as const;
 export const goalKindSchema = z.enum(GOAL_KINDS);
 export type GoalKind = z.infer<typeof goalKindSchema>;
 
+export const CURRENCIES = ["BOB", "USD", "BRL"] as const;
+export const currencySchema = z.enum(CURRENCIES);
+export type Currency = z.infer<typeof currencySchema>;
+
 export const aiGoalPlanSchema = z.object({
   tactics: z.array(z.string().trim().min(1).max(200)).min(1).max(6),
   first_steps: z.array(z.string().trim().min(1).max(200)).min(1).max(6),
@@ -25,8 +29,27 @@ export const habitRuleConfigSchema = z.object({
   why: z.string().trim().max(160).optional(),
   template_id: z.string().trim().max(80).optional(),
   ai_plan: aiGoalPlanSchema.optional(),
+  /** Opcional: importe objetivo para metas financieras (y micro-badge mensual) */
+  amount: z.number().finite().positive().max(1_000_000_000).optional(),
+  currency: currencySchema.optional(),
+  /** Control de aprobación explícita para metas creadas con IA */
+  source: z.enum(["manual", "template", "ai"]).optional(),
+  ai_approved: z.boolean().optional(),
 });
 export type HabitRuleConfig = z.infer<typeof habitRuleConfigSchema>;
+
+export function formatFinancialBadge(
+  amount?: number | null,
+  currency?: Currency | null
+): string | null {
+  if (!amount || amount <= 0) return null;
+  const code = currency ?? "USD";
+  const symbol = code === "BOB" ? "Bs" : code === "BRL" ? "R$" : "$";
+  const formatted = new Intl.NumberFormat("es-BO", {
+    maximumFractionDigits: amount % 1 === 0 ? 0 : 2,
+  }).format(amount);
+  return `${symbol} ${formatted}`;
+}
 
 export const goalBaseSchema = z.object({
   area: lifeAreaSchema,

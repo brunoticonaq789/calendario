@@ -69,7 +69,7 @@ interface VariantRenderState {
  * - Stale indicator when inputs change after the last render
  * - 100% lazy on-click generation for "Mi Plan de Acción" (ActionBookDocument)
  * - In-memory Blob caching keyed by locale, paperSize, isPremium, motto, quotes & goals/ai_plan
- * - Strict watermark enforcement (`!isPremium`) on both preview and download
+ * - Strict watermark enforcement (`!isPremium`) on preview and download gate (`isPremium` only)
  */
 export default function PdfPreviewClient({
   displayName,
@@ -112,7 +112,6 @@ export default function PdfPreviewClient({
     actionBook: { url: null, key: null, loading: false, error: false },
   });
 
-  // Compute deterministic cache keys for both variants
   const calendarKey = useMemo(
     () =>
       buildPdfCacheKey({
@@ -179,7 +178,6 @@ export default function PdfPreviewClient({
     ]
   );
 
-  // Latest inputs ref so explicit render always reads the newest snapshot
   const latestPropsRef = useRef({
     displayName,
     paperSize,
@@ -216,7 +214,6 @@ export default function PdfPreviewClient({
     };
   });
 
-  // Clean up object URLs on unmount
   useEffect(() => {
     const urls = urlsRef.current;
     return () => {
@@ -237,7 +234,6 @@ export default function PdfPreviewClient({
     try {
       let blob = cacheRef.current.get(targetKey);
       if (!blob) {
-        // Invalidate previous entries of this variant before storing fresh Blob
         cacheRef.current.invalidateVariant(variant);
 
         const element =
@@ -298,7 +294,6 @@ export default function PdfPreviewClient({
     }
   }, []);
 
-  // Auto-render Calendar ONCE on initial mount (never auto-render ActionBook).
   const initialCalendarRenderedRef = useRef(false);
   useEffect(() => {
     if (!initialCalendarRenderedRef.current) {
@@ -307,7 +302,6 @@ export default function PdfPreviewClient({
     }
   }, [renderVariant]);
 
-  // If payment unlocks (isPremium flips false -> true), refresh currently rendered variants immediately
   const prevPremiumRef = useRef(effectiveIsPremium);
   useEffect(() => {
     if (prevPremiumRef.current !== effectiveIsPremium) {
@@ -324,15 +318,19 @@ export default function PdfPreviewClient({
 
   const handleTabClick = (tab: PdfVariant) => {
     setActiveTab(tab);
-    // 100% lazy on-click: only generate ActionBook when the user clicks its tab
-    if (tab === "actionBook" && !states.actionBook.url && !states.actionBook.loading) {
+    if (
+      tab === "actionBook" &&
+      !states.actionBook.url &&
+      !states.actionBook.loading
+    ) {
       void renderVariant("actionBook");
     }
   };
 
   const handleDownload = async (variant: PdfVariant, targetFileName: string) => {
+    if (!effectiveIsPremium) return;
+
     const targetKey = variant === "calendar" ? calendarKey : actionBookKey;
-    // Always download an up-to-date Blob matching current watermark/inputs
     if (!cacheRef.current.has(targetKey)) {
       await renderVariant(variant);
     }
@@ -356,7 +354,8 @@ export default function PdfPreviewClient({
   const actionBookStale = isPreviewStale(actionBookKey, states.actionBook.key);
 
   const tabCalendarLabel =
-    labels?.tabCalendar ?? (isEs ? "Calendario (A3 + 12 meses)" : "Calendário (A3 + 12 meses)");
+    labels?.tabCalendar ??
+    (isEs ? "Calendario (A3 + 12 meses)" : "Calendário (A3 + 12 meses)");
   const tabActionBookLabel =
     labels?.tabActionBook ??
     actionBookLabel ??
@@ -367,7 +366,8 @@ export default function PdfPreviewClient({
       ? "Tienes cambios pendientes. Pulsa «Actualizar vista previa» para regenerar el PDF."
       : "Há alterações pendentes. Clique em «Atualizar prévia» para gerar o PDF novamente.");
   const refreshBtnText =
-    labels?.refreshBtn ?? (isEs ? "Actualizar vista previa" : "Atualizar prévia");
+    labels?.refreshBtn ??
+    (isEs ? "Actualizar vista previa" : "Atualizar prévia");
   const refreshingText =
     labels?.refreshing ?? (isEs ? "Renderizando PDF…" : "Renderizando PDF…");
   const watermarkBadgeText =
@@ -384,17 +384,16 @@ export default function PdfPreviewClient({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Top toolbar: Tabs + Watermark badge + Download buttons */}
+      {/* Top toolbar: Tabs + Watermark badge + Paid-only download buttons */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => handleTabClick("calendar")}
-            className={`inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
-              activeTab === "calendar"
+            className={`inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${activeTab === "calendar"
                 ? "border-emerald-800 bg-emerald-800 text-white"
                 : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
-            }`}
+              }`}
           >
             <span>{tabCalendarLabel}</span>
             {calendarStale && (
@@ -409,11 +408,10 @@ export default function PdfPreviewClient({
             <button
               type="button"
               onClick={() => handleTabClick("actionBook")}
-              className={`inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
-                activeTab === "actionBook"
+              className={`inline-flex items-center gap-2 rounded-md border px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${activeTab === "actionBook"
                   ? "border-emerald-800 bg-emerald-800 text-white"
                   : "border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50"
-              }`}
+                }`}
             >
               <span>{tabActionBookLabel}</span>
               {actionBookStale && (
@@ -426,11 +424,10 @@ export default function PdfPreviewClient({
           )}
 
           <span
-            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              effectiveWatermark
+            className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${effectiveWatermark
                 ? "bg-amber-100 text-amber-900"
                 : "bg-emerald-100 text-emerald-900"
-            }`}
+              }`}
           >
             {effectiveWatermark ? watermarkBadgeText : cleanBadgeText}
           </span>
@@ -446,29 +443,37 @@ export default function PdfPreviewClient({
             {activeState.loading ? refreshingText : refreshBtnText}
           </button>
 
-          <button
-            type="button"
-            onClick={() => void handleDownload("calendar", fileName)}
-            disabled={states.calendar.loading}
-            className="inline-flex items-center justify-center rounded-md bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50 sm:text-sm"
-          >
-            {states.calendar.loading ? generatingLabel : downloadLabel}
-          </button>
+          {effectiveIsPremium && (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleDownload("calendar", fileName)}
+                disabled={states.calendar.loading}
+                className="inline-flex items-center justify-center rounded-md bg-emerald-800 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50 sm:text-sm"
+              >
+                {states.calendar.loading ? generatingLabel : downloadLabel}
+              </button>
 
-          {actionBookLabel && actionBookFileName && (
-            <button
-              type="button"
-              onClick={() => void handleDownload("actionBook", actionBookFileName)}
-              disabled={states.actionBook.loading}
-              className="inline-flex items-center justify-center rounded-md border border-emerald-800 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-50 disabled:opacity-50 sm:text-sm"
-            >
-              {states.actionBook.loading ? generatingLabel : actionBookLabel}
-            </button>
+              {actionBookLabel && actionBookFileName && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleDownload("actionBook", actionBookFileName)
+                  }
+                  disabled={states.actionBook.loading}
+                  className="inline-flex items-center justify-center rounded-md border border-emerald-800 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-50 disabled:opacity-50 sm:text-sm"
+                >
+                  {states.actionBook.loading
+                    ? generatingLabel
+                    : actionBookLabel}
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
 
-      {/* Stale warning banner (no automatic re-render on keystrokes/quotes) */}
+      {/* Stale warning banner */}
       {activeStale && !activeState.loading && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-950 sm:text-sm">
           <span>{staleBannerText}</span>
@@ -504,7 +509,9 @@ export default function PdfPreviewClient({
           <iframe
             key={activeState.url}
             src={activeState.url}
-            title={activeTab === "calendar" ? tabCalendarLabel : tabActionBookLabel}
+            title={
+              activeTab === "calendar" ? tabCalendarLabel : tabActionBookLabel
+            }
             className="h-full w-full border-0"
           />
         ) : (

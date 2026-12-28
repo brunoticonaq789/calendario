@@ -46,15 +46,19 @@ export function CalendarPdfDocument({
   copy,
   isWatermark = false,
 }: CalendarPdfDocumentProps) {
+  const cleanName = displayName.trim() || copy.brand;
+
   return (
     <Document
-      title={`${copy.brand} — ${displayName}`}
+      title={`${copy.brand} — ${cleanName}`}
       author={copy.brand}
+      subject={yearMotto?.trim() || `${copy.brand} 2027`}
+      keywords={`2027, ${paperSize}, ${copy.locale}`}
       creator="Calendario de Metas 2027"
       language={copy.locale}
     >
       <AnnualPoster
-        displayName={displayName}
+        displayName={cleanName}
         weekStart={weekStart}
         paletteId={paletteId}
         primaryColor={primaryColor}
@@ -66,7 +70,7 @@ export function CalendarPdfDocument({
         isWatermark={isWatermark}
       />
       <MonthlyPack
-        displayName={displayName}
+        displayName={cleanName}
         paperSize={paperSize}
         weekStart={weekStart}
         paletteId={paletteId}

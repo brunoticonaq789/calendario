@@ -15,6 +15,13 @@ import type {
 export const CALENDAR_STORAGE_KEY = "calendario-metas-2027-store";
 export const PAYMENT_BROADCAST_CHANNEL = "calendario-2027-payment";
 
+export type PaymentCheckStatus =
+  | "idle"
+  | "checking"
+  | "confirmed"
+  | "pending"
+  | "error";
+
 export interface CalendarStoreState {
   display_name: string;
   email: string;
@@ -30,6 +37,7 @@ export interface CalendarStoreState {
   calendarId: string | null;
   draftToken: string | null;
   isPremium: boolean;
+  paymentCheckStatus: PaymentCheckStatus;
 
   setDisplayName: (name: string) => void;
   setEmail: (email: string) => void;
@@ -49,6 +57,8 @@ export interface CalendarStoreState {
   setGoals: (goals: CalendarGoalInput[]) => void;
   addGoal: (goal: CalendarGoalInput) => void;
   updateGoal: (id: string, patch: Partial<CalendarGoalInput>) => void;
+  setGoalAiApproved: (id: string, approved: boolean) => void;
+  approveAllAiGoals: () => void;
   removeGoal: (id: string) => void;
   setCalendarCredentials: (input: {
     calendarId: string;
@@ -56,6 +66,7 @@ export interface CalendarStoreState {
     isPremium?: boolean;
   }) => void;
   setIsPremium: (isPremium: boolean) => void;
+  setPaymentCheckStatus: (status: PaymentCheckStatus) => void;
   resetDraft: (locale?: Locale) => void;
 }
 
@@ -75,6 +86,7 @@ function getInitialState(locale: Locale = "es") {
     calendarId: null as string | null,
     draftToken: null as string | null,
     isPremium: false,
+    paymentCheckStatus: "idle" as PaymentCheckStatus,
   };
 }
 
@@ -90,13 +102,13 @@ export const useCalendarStore = create<CalendarStoreState>()(
           locale,
           ...(applyDefaults
             ? {
-                paper_size: getDefaultPaperSize(locale),
-                week_start: getDefaultWeekStart(locale),
-              }
+              paper_size: getDefaultPaperSize(locale),
+              week_start: getDefaultWeekStart(locale),
+            }
             : {
-                paper_size: state.paper_size,
-                week_start: state.week_start,
-              }),
+              paper_size: state.paper_size,
+              week_start: state.week_start,
+            }),
         })),
       setPaperSize: (paper_size) => set({ paper_size }),
       setWeekStart: (week_start) => set({ week_start }),
@@ -119,6 +131,33 @@ export const useCalendarStore = create<CalendarStoreState>()(
         set((state) => ({
           goals: state.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
         })),
+      setGoalAiApproved: (id, approved) =>
+        set((state) => ({
+          goals: state.goals.map((g) => {
+            if (g.id !== id) return g;
+            return {
+              ...g,
+              rule_config: {
+                ...(g.rule_config ?? {}),
+                source: g.rule_config?.source ?? "ai",
+                ai_approved: approved,
+              },
+            };
+          }),
+        })),
+      approveAllAiGoals: () =>
+        set((state) => ({
+          goals: state.goals.map((g) => {
+            if (g.rule_config?.source !== "ai") return g;
+            return {
+              ...g,
+              rule_config: {
+                ...(g.rule_config ?? {}),
+                ai_approved: true,
+              },
+            };
+          }),
+        })),
       removeGoal: (id) =>
         set((state) => ({
           goals: state.goals.filter((g) => g.id !== id),
@@ -129,13 +168,31 @@ export const useCalendarStore = create<CalendarStoreState>()(
           draftToken,
           isPremium: isPremium ?? state.isPremium,
         })),
-      setIsPremium: (isPremium) => set({ isPremium }),
+      setIsPremium: (isPremium) =>
+        set({
+          isPremium,
+          paymentCheckStatus: isPremium ? "confirmed" : "idle",
+        }),
+      setPaymentCheckStatus: (paymentCheckStatus) =>
+        set({ paymentCheckStatus }),
       resetDraft: (locale = "es") => set(getInitialState(locale)),
     }),
     {
       name: CALENDAR_STORAGE_KEY,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState as Partial<CalendarStoreState>) ?? {};
+        return {
+          ...currentState,
+          ...persisted,
+          monthlyQuotes: persisted.monthlyQuotes ?? currentState.monthlyQuotes,
+          goals: Array.isArray(persisted.goals)
+            ? persisted.goals
+            : currentState.goals,
+          paymentCheckStatus: persisted.isPremium ? "confirmed" : "idle",
+        };
+      },
     }
   )
 );
