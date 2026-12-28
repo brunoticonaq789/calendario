@@ -1,8 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const FALLBACK_GEMINI_MODEL = "gemini-2.5-flash";
 export const GEMINI_TIMEOUT_MS = 15_000;
-export const GEMINI_RETRY_BACKOFF_MS = 2_500;
+export const GEMINI_RETRY_BACKOFF_MS = 2_000;
 export const GEMINI_MAX_RETRIES = 1;
 
 export function getGeminiApiKey(): string | null {
@@ -17,6 +18,11 @@ export function getGeminiApiKey(): string | null {
 export function getGeminiModel(): string {
   const model = (process.env.GEMINI_MODEL || "").trim();
   return model.length > 0 ? model : DEFAULT_GEMINI_MODEL;
+}
+
+export function getGeminiFallbackModel(): string {
+  const model = (process.env.GEMINI_FALLBACK_MODEL || "").trim();
+  return model.length > 0 ? model : FALLBACK_GEMINI_MODEL;
 }
 
 export function isGeminiConfigured(): boolean {
@@ -56,6 +62,39 @@ function stripJsonFences(raw: string): string {
   return trimmed;
 }
 
+async function callModelStructuredJson(
+  ai: GoogleGenAI,
+  model: string,
+  prompt: string,
+  schema: Record<string, unknown>,
+  timeoutMs: number
+): Promise<unknown | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const response = await ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseJsonSchema: schema,
+        abortSignal: controller.signal,
+      },
+    });
+
+    const rawText = response.text?.trim();
+    if (!rawText) {
+      console.warn("[gemini] empty response text", { model });
+      return null;
+    }
+
+    return JSON.parse(stripJsonFences(rawText));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface GenerateStructuredJsonOptions {
   prompt: string;
   schema: Record<string, unknown>;
@@ -65,9 +104,8 @@ export interface GenerateStructuredJsonOptions {
 
 /**
  * Calls the Gemini API (`ai.models.generateContent()`) requesting structured
- * JSON output with a strict <= 15s timeout and at most 1 retry (2.5s backoff)
- * ONLY for HTTP 429 or 503.
- * Returns `null` cleanly when unconfigured, timed out, or failed.
+ * JSON output. Retries once on 429/503, then falls back once to
+ * `GEMINI_FALLBACK_MODEL` (default: `gemini-2.5-flash`) before returning `null`.
  */
 export async function generateStructuredJson({
   prompt,
@@ -86,49 +124,64 @@ export async function generateStructuredJson({
     Math.max(1_000, timeoutMs)
   );
   const ai = new GoogleGenAI({ apiKey });
-  const model = getGeminiModel();
+  const primaryModel = getGeminiModel();
+  const fallbackModel = getGeminiFallbackModel();
+
+  let lastErr: unknown = null;
 
   for (let attempt = 0; attempt <= GEMINI_MAX_RETRIES; attempt += 1) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), effectiveTimeoutMs);
-
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-          responseJsonSchema: schema,
-          abortSignal: controller.signal,
-        },
-      });
-
-      const rawText = response.text?.trim();
-      if (!rawText) {
-        console.warn("[gemini] empty response text", { model });
-        return null;
-      }
-
-      return JSON.parse(stripJsonFences(rawText));
+      return await callModelStructuredJson(
+        ai,
+        primaryModel,
+        prompt,
+        schema,
+        effectiveTimeoutMs
+      );
     } catch (err) {
+      lastErr = err;
       const shouldRetry =
         attempt < GEMINI_MAX_RETRIES && isRetryableStatusError(err);
       const message = err instanceof Error ? err.message : String(err);
 
       if (shouldRetry) {
         console.warn(
-          `[gemini] retryable error on ${model} (${message}); retrying once in ${retryBackoffMs}ms`
+          `[gemini] retryable error on ${primaryModel} (${message}); retrying once in ${retryBackoffMs}ms`
         );
         await sleep(retryBackoffMs);
         continue;
       }
 
       console.warn(
-        `[gemini] structured generation failed on ${model}: ${message}`
+        `[gemini] primary model ${primaryModel} failed: ${message}`
       );
-      return null;
-    } finally {
-      clearTimeout(timer);
+      break;
+    }
+  }
+
+  // Fallback único a un modelo secundario si hubo 503/429
+  if (
+    isRetryableStatusError(lastErr) &&
+    fallbackModel &&
+    fallbackModel !== primaryModel
+  ) {
+    try {
+      console.warn(
+        `[gemini] trying fallback model ${fallbackModel} after ${primaryModel} failed`
+      );
+      return await callModelStructuredJson(
+        ai,
+        fallbackModel,
+        prompt,
+        schema,
+        effectiveTimeoutMs
+      );
+    } catch (fallbackErr) {
+      const fbMsg =
+        fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+      console.warn(
+        `[gemini] fallback model ${fallbackModel} also failed: ${fbMsg}`
+      );
     }
   }
 
