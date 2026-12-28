@@ -28,7 +28,12 @@ function isRetryableStatusError(err: unknown): boolean {
     return false;
   }
   const e = err as { status?: unknown; code?: unknown; message?: unknown };
-  const status = typeof e.status === "number" ? e.status : typeof e.code === "number" ? e.code : null;
+  const status =
+    typeof e.status === "number"
+      ? e.status
+      : typeof e.code === "number"
+        ? e.code
+        : null;
   if (status === 429 || status === 503) {
     return true;
   }
@@ -40,43 +45,15 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function extractTextFromInteraction(interaction: unknown): string | null {
-  if (!interaction || typeof interaction !== "object") {
-    return null;
+function stripJsonFences(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("```")) {
+    return trimmed
+      .replace(/^```(?:json)?\s*/i, "")
+      .replace(/\s*```$/i, "")
+      .trim();
   }
-
-  const record = interaction as {
-    output_text?: unknown;
-    outputs?: Array<{
-      type?: unknown;
-      text?: unknown;
-      content?: Array<{ type?: unknown; text?: unknown }>;
-    }>;
-  };
-
-  if (typeof record.output_text === "string" && record.output_text.trim()) {
-    return record.output_text.trim();
-  }
-
-  if (Array.isArray(record.outputs)) {
-    const chunks: string[] = [];
-    for (const out of record.outputs) {
-      if (typeof out.text === "string" && out.text.trim()) {
-        chunks.push(out.text);
-      } else if (Array.isArray(out.content)) {
-        for (const part of out.content) {
-          if (typeof part.text === "string" && part.text.trim()) {
-            chunks.push(part.text);
-          }
-        }
-      }
-    }
-    if (chunks.length > 0) {
-      return chunks.join("").trim();
-    }
-  }
-
-  return null;
+  return trimmed;
 }
 
 export interface GenerateStructuredJsonOptions {
@@ -87,9 +64,9 @@ export interface GenerateStructuredJsonOptions {
 }
 
 /**
- * Calls the Gemini Interactions API (`ai.interactions.create()`) requesting
- * structured JSON output with a strict <= 15s timeout and at most 1 retry
- * (2.5s backoff) ONLY for HTTP 429 or 503.
+ * Calls the Gemini API (`ai.models.generateContent()`) requesting structured
+ * JSON output with a strict <= 15s timeout and at most 1 retry (2.5s backoff)
+ * ONLY for HTTP 429 or 503.
  * Returns `null` cleanly when unconfigured, timed out, or failed.
  */
 export async function generateStructuredJson({
@@ -100,10 +77,14 @@ export async function generateStructuredJson({
 }: GenerateStructuredJsonOptions): Promise<unknown | null> {
   const apiKey = getGeminiApiKey();
   if (!apiKey) {
+    console.warn("[gemini] missing GOOGLE_API_KEY / GEMINI_API_KEY");
     return null;
   }
 
-  const effectiveTimeoutMs = Math.min(GEMINI_TIMEOUT_MS, Math.max(1_000, timeoutMs));
+  const effectiveTimeoutMs = Math.min(
+    GEMINI_TIMEOUT_MS,
+    Math.max(1_000, timeoutMs)
+  );
   const ai = new GoogleGenAI({ apiKey });
   const model = getGeminiModel();
 
@@ -112,42 +93,39 @@ export async function generateStructuredJson({
     const timer = setTimeout(() => controller.abort(), effectiveTimeoutMs);
 
     try {
-      const interaction = await ai.interactions.create(
-        {
-          model,
-          input: prompt,
-          response_format: {
-            type: "text",
-            mime_type: "application/json",
-            schema,
-          },
+      const response = await ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+          responseJsonSchema: schema,
+          abortSignal: controller.signal,
         },
-        {
-          timeout: effectiveTimeoutMs,
-          signal: controller.signal,
-        }
-      );
+      });
 
-      const rawText = extractTextFromInteraction(interaction);
+      const rawText = response.text?.trim();
       if (!rawText) {
+        console.warn("[gemini] empty response text", { model });
         return null;
       }
 
-      return JSON.parse(rawText);
+      return JSON.parse(stripJsonFences(rawText));
     } catch (err) {
       const shouldRetry =
         attempt < GEMINI_MAX_RETRIES && isRetryableStatusError(err);
-      const message = err instanceof Error ? err.message : "unknown error";
+      const message = err instanceof Error ? err.message : String(err);
 
       if (shouldRetry) {
         console.warn(
-          `[gemini] retryable error (${message}); retrying once in ${retryBackoffMs}ms`
+          `[gemini] retryable error on ${model} (${message}); retrying once in ${retryBackoffMs}ms`
         );
         await sleep(retryBackoffMs);
         continue;
       }
 
-      console.warn(`[gemini] structured generation fallback: ${message}`);
+      console.warn(
+        `[gemini] structured generation failed on ${model}: ${message}`
+      );
       return null;
     } finally {
       clearTimeout(timer);
