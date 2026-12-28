@@ -48,7 +48,7 @@ const PdfPreviewClient = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[70vh] w-full items-center justify-center rounded-lg border border-dashed border-neutral-300 bg-white text-sm text-neutral-500">
+      <div className="flex h-[70vh] w-full items-center justify-center rounded-2xl border border-dashed border-emerald-900/20 bg-white text-sm text-neutral-500">
         Preparando vista previa PDF vectorial…
       </div>
     ),
@@ -109,11 +109,15 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
   const router = useRouter();
 
   const store = useCalendarStore();
+  const isPt = locale === "pt-BR";
+
   const [hydrated, setHydrated] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [goalForm, setGoalForm] = useState<GoalFormState>(DEFAULT_GOAL_FORM);
   const [formError, setFormError] = useState<string | null>(null);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveState, setSaveState] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
   const [openingCheckout, setOpeningCheckout] = useState(false);
@@ -130,7 +134,6 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
     text: string;
   } | null>(null);
 
-  // Hydrate persisted Zustand store from localStorage safely after mount
   useEffect(() => {
     void Promise.resolve(useCalendarStore.persist.rehydrate()).finally(() => {
       const current = useCalendarStore.getState();
@@ -144,13 +147,16 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
     });
   }, [locale]);
 
-  // Listen for payment confirmation via BroadcastChannel AND localStorage `storage` event
   useEffect(() => {
     let channel: BroadcastChannel | null = null;
     if (typeof window !== "undefined" && "BroadcastChannel" in window) {
       channel = new BroadcastChannel(PAYMENT_BROADCAST_CHANNEL);
       channel.onmessage = (
-        event: MessageEvent<{ type?: string; calendarId?: string; isPremium?: boolean }>
+        event: MessageEvent<{
+          type?: string;
+          calendarId?: string;
+          isPremium?: boolean;
+        }>
       ) => {
         if (event.data?.type === "PAYMENT_APPROVED" && event.data.isPremium) {
           useCalendarStore.getState().setIsPremium(true);
@@ -210,6 +216,29 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
         ? [1, 2, 3, 4, 5, 6, 0]
         : [0, 1, 2, 3, 4, 5, 6],
     [store.week_start]
+  );
+
+  const goalsByArea = useMemo(() => {
+    const counts: Record<LifeArea, number> = {
+      health: 0,
+      career: 0,
+      finance: 0,
+      relationships: 0,
+      growth: 0,
+      creativity: 0,
+    };
+    for (const g of store.goals) counts[g.area] += 1;
+    return counts;
+  }, [store.goals]);
+
+  const coveredAreasCount = useMemo(
+    () => LIFE_AREAS.filter((area) => goalsByArea[area] > 0).length,
+    [goalsByArea]
+  );
+
+  const goalsWithAiPlan = useMemo(
+    () => store.goals.filter((g) => Boolean(g.rule_config?.ai_plan)).length,
+    [store.goals]
   );
 
   const handleLocaleSwitch = (nextLocale: Locale) => {
@@ -293,17 +322,17 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
         goalForm.kind === "habit"
           ? goalForm.frequency === "weekly"
             ? {
-                ...baseMeta,
-                frequency: "weekly",
-                daysOfWeek:
-                  goalForm.daysOfWeek.length > 0 ? goalForm.daysOfWeek : [1],
-              }
+              ...baseMeta,
+              frequency: "weekly",
+              daysOfWeek:
+                goalForm.daysOfWeek.length > 0 ? goalForm.daysOfWeek : [1],
+            }
             : goalForm.frequency === "monthly"
               ? {
-                  ...baseMeta,
-                  frequency: "monthly",
-                  dayOfMonth: Math.min(31, Math.max(1, goalForm.dayOfMonth)),
-                }
+                ...baseMeta,
+                frequency: "monthly",
+                dayOfMonth: Math.min(31, Math.max(1, goalForm.dayOfMonth)),
+              }
               : { ...baseMeta, frequency: "daily" }
           : baseMeta,
     };
@@ -323,7 +352,8 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
       area: goal.area,
       kind: goal.kind,
       title: goal.title,
-      short_label: goal.rule_config?.short_label ?? suggestShortLabel(goal.title, 20),
+      short_label:
+        goal.rule_config?.short_label ?? suggestShortLabel(goal.title, 20),
       why: goal.rule_config?.why ?? "",
       template_id: goal.rule_config?.template_id ?? null,
       start_date: goal.start_date ?? "2027-02-10",
@@ -364,6 +394,12 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
         template_id: tpl.id,
       },
     });
+  };
+
+  const handleLoadStarterPack = () => {
+    for (const tpl of CURATED_GOAL_TEMPLATES.slice(0, 3)) {
+      handleAddTemplate(tpl);
+    }
   };
 
   const handleAiParseGoals = async () => {
@@ -418,12 +454,12 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
             ...(parsed.why ? { why: parsed.why } : {}),
             ...(parsed.kind === "habit"
               ? {
-                  frequency: "weekly" as const,
-                  daysOfWeek:
-                    parsed.weekdays && parsed.weekdays.length > 0
-                      ? parsed.weekdays
-                      : [1, 3, 5],
-                }
+                frequency: "weekly" as const,
+                daysOfWeek:
+                  parsed.weekdays && parsed.weekdays.length > 0
+                    ? parsed.weekdays
+                    : [1, 3, 5],
+              }
               : {}),
           },
         });
@@ -579,7 +615,6 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
         return;
       }
 
-      // Sync persisted public calendar (contains generated ai_plan inside rule_config)
       const pubRes = await fetch(
         `/api/calendars/${encodeURIComponent(saved.id)}`,
         { cache: "no-store" }
@@ -641,13 +676,16 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
     );
   }
 
+  const progressPercent = step === 1 ? 33 : step === 2 ? 66 : 100;
+
   return (
-    <div className="min-h-screen bg-[#f8f6f2] pb-16">
-      <header className="border-b border-neutral-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
+    <div className="min-h-screen bg-[#f6f3ec] pb-20 text-neutral-900">
+      {/* Studio Header */}
+      <header className="sticky top-0 z-30 border-b border-emerald-950/15 bg-[#062324]/95 text-white backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <span
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-xs font-bold"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-sm font-bold ring-1 ring-white/20"
               style={{
                 backgroundColor: theme.headerBg,
                 color: theme.headerInk,
@@ -655,50 +693,81 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
             >
               27
             </span>
-            <span className="text-sm font-bold text-neutral-900 sm:text-base">
-              {tCommon("brand")}
-            </span>
+            <div className="leading-tight">
+              <span className="block text-sm font-bold tracking-tight">
+                {tCommon("brand")}
+              </span>
+              <span className="block text-[11px] text-emerald-200/75">
+                {isPt ? "Estúdio 2027 · Calendário & Livro" : "Estudio 2027 · Calendario y Libro"}
+              </span>
+            </div>
           </Link>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => handleLocaleSwitch("es")}
-              className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
-                locale === "es"
-                  ? "border-emerald-800 bg-emerald-800 text-white"
-                  : "border-neutral-300 bg-white text-neutral-700"
-              }`}
+              className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition ${locale === "es"
+                  ? "border-emerald-400 bg-emerald-400 text-[#041819]"
+                  : "border-white/20 bg-white/5 text-white hover:bg-white/15"
+                }`}
             >
               ES
             </button>
             <button
               type="button"
               onClick={() => handleLocaleSwitch("pt-BR")}
-              className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
-                locale === "pt-BR"
-                  ? "border-emerald-800 bg-emerald-800 text-white"
-                  : "border-neutral-300 bg-white text-neutral-700"
-              }`}
+              className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition ${locale === "pt-BR"
+                  ? "border-emerald-400 bg-emerald-400 text-[#041819]"
+                  : "border-white/20 bg-white/5 text-white hover:bg-white/15"
+                }`}
             >
               PT-BR
             </button>
           </div>
         </div>
+        <div className="h-1 w-full bg-white/10">
+          <div
+            className="h-full bg-emerald-400 transition-all duration-300"
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-neutral-900 sm:text-3xl">
-            {t("title")}
-          </h1>
-          <p className="mt-1 text-sm text-neutral-600">{t("subtitle")}</p>
+        {/* Title & Live Telemetry Strip */}
+        <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+          <div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-900/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-950">
+              {isPt ? "Passo" : "Paso"} {step} / 3
+            </span>
+            <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
+              {t("title")}
+            </h1>
+            <p className="mt-1 text-sm text-neutral-600">{t("subtitle")}</p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 font-semibold text-neutral-800 shadow-2xs">
+              {store.goals.length} {isPt ? "metas" : "metas"}
+            </span>
+            <span className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 font-semibold text-neutral-800 shadow-2xs">
+              {coveredAreasCount}/6 {isPt ? "áreas" : "áreas"}
+            </span>
+            <span className="rounded-lg border border-emerald-900/15 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-950">
+              {isPt ? "Livro IA:" : "Libro IA:"} {goalsWithAiPlan}/{store.goals.length}
+            </span>
+            <span className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 font-semibold uppercase text-neutral-700">
+              {store.paper_size}
+            </span>
+          </div>
         </div>
 
         {/* Stepper */}
         <nav className="mb-6 grid grid-cols-3 gap-2 sm:gap-3">
           {([1, 2, 3] as const).map((s) => {
-            const label = s === 1 ? t("step1") : s === 2 ? t("step2") : t("step3");
+            const label =
+              s === 1 ? t("step1") : s === 2 ? t("step2") : t("step3");
             const active = step === s;
             const completed = step > s;
             return (
@@ -706,35 +775,39 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                 key={s}
                 type="button"
                 onClick={() => setStep(s)}
-                className={`rounded-lg border px-2 py-3 text-center text-xs font-semibold transition sm:px-4 sm:text-sm ${
-                  active
-                    ? "border-emerald-800 bg-emerald-800 text-white shadow-sm"
+                className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-center text-xs font-semibold transition sm:px-4 sm:text-sm ${active
+                    ? "border-emerald-900 bg-emerald-900 text-white shadow-sm"
                     : completed
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                      ? "border-emerald-800/25 bg-emerald-50 text-emerald-950"
                       : "border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50"
-                }`}
+                  }`}
               >
-                {label}
+                {completed && (
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-700 text-[10px] text-white">
+                    ✓
+                  </span>
+                )}
+                <span>{label}</span>
               </button>
             );
           })}
         </nav>
 
         {store.isPremium && (
-          <div className="mb-6 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-950">
+          <div className="mb-6 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-950">
             {t("unlockedBanner")}
           </div>
         )}
 
         {formError && (
-          <div className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-800">
+          <div className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-800">
             {formError}
           </div>
         )}
 
         {/* STEP 1: Format, 2-tone Theme, Color Pickers & Year Motto */}
         {step === 1 && (
-          <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs sm:p-7">
+          <section className="rounded-2xl border border-neutral-200/90 bg-white p-5 shadow-xs sm:p-7">
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <label className="flex flex-col gap-1.5 text-sm font-semibold text-neutral-800 md:col-span-2">
                 {tCommon("displayNameLabel")}
@@ -743,7 +816,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   value={store.display_name}
                   onChange={(e) => store.setDisplayName(e.target.value)}
                   placeholder={t("namePlaceholder")}
-                  className="rounded-md border border-neutral-300 px-3 py-2.5 text-base font-normal text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                  className="rounded-lg border border-neutral-300 px-3.5 py-2.5 text-base font-normal text-neutral-900 focus:border-emerald-700 focus:outline-none"
                 />
                 <span className="text-xs font-normal text-neutral-500">
                   {t("nameHint")}
@@ -759,7 +832,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   <button
                     type="button"
                     onClick={handleRotateYearMotto}
-                    className="rounded-md border border-neutral-300 bg-white px-2.5 py-1 text-xs font-semibold text-neutral-700 hover:bg-neutral-50"
+                    className="rounded-lg border border-neutral-300 bg-white px-3 py-1 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50"
                   >
                     {t("changePhrase")}
                   </button>
@@ -770,7 +843,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   value={store.yearMotto}
                   onChange={(e) => store.setYearMotto(e.target.value)}
                   placeholder={t("yearMottoPlaceholder")}
-                  className="mt-1.5 w-full rounded-md border border-neutral-300 px-3 py-2 text-sm font-normal text-neutral-900 focus:border-emerald-700 focus:outline-none"
+                  className="mt-1.5 w-full rounded-lg border border-neutral-300 px-3.5 py-2.5 text-sm font-normal text-neutral-900 focus:border-emerald-700 focus:outline-none"
                 />
               </div>
 
@@ -779,7 +852,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                 <select
                   value={store.paper_size}
                   onChange={(e) => store.setPaperSize(e.target.value as PaperSize)}
-                  className="rounded-md border border-neutral-300 bg-white px-3 py-2.5 text-sm font-normal text-neutral-900"
+                  className="rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm font-normal text-neutral-900"
                 >
                   <option value="letter">{tCommon("paperLetter")}</option>
                   <option value="a4">{tCommon("paperA4")}</option>
@@ -791,7 +864,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                 <select
                   value={store.week_start}
                   onChange={(e) => store.setWeekStart(e.target.value as WeekStart)}
-                  className="rounded-md border border-neutral-300 bg-white px-3 py-2.5 text-sm font-normal text-neutral-900"
+                  className="rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm font-normal text-neutral-900"
                 >
                   <option value="monday">{tCommon("weekStartMonday")}</option>
                   <option value="sunday">{tCommon("weekStartSunday")}</option>
@@ -807,9 +880,9 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   {STRUCTURAL_THEME_PRESETS.map((preset) => {
                     const selected =
                       store.primaryColor.toUpperCase() ===
-                        preset.primaryColor.toUpperCase() &&
+                      preset.primaryColor.toUpperCase() &&
                       store.accentColor.toUpperCase() ===
-                        preset.accentColor.toUpperCase();
+                      preset.accentColor.toUpperCase();
                     return (
                       <button
                         key={preset.id}
@@ -821,11 +894,10 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                             accentColor: preset.accentColor,
                           })
                         }
-                        className={`flex items-center gap-3 rounded-lg border p-3.5 text-left transition ${
-                          selected
-                            ? "border-emerald-800 ring-2 ring-emerald-800/20"
+                        className={`flex items-center gap-3 rounded-xl border p-3.5 text-left transition ${selected
+                            ? "border-emerald-900 bg-emerald-50/40 ring-2 ring-emerald-900/15"
                             : "border-neutral-200 hover:border-neutral-300"
-                        }`}
+                          }`}
                       >
                         <div className="flex shrink-0 overflow-hidden rounded-md border border-neutral-200">
                           <span
@@ -847,7 +919,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
               </div>
 
               {/* 2 optional custom color pickers with contrast preview */}
-              <div className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-neutral-50 p-4 sm:grid-cols-2 md:col-span-2">
+              <div className="grid grid-cols-1 gap-4 rounded-xl border border-neutral-200 bg-[#faf9f5] p-4 sm:grid-cols-2 md:col-span-2">
                 <label className="flex flex-col gap-1.5 text-xs font-semibold text-neutral-700">
                   {t("primaryColorLabel")}
                   <div className="flex items-center gap-2.5">
@@ -902,9 +974,9 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
               <button
                 type="button"
                 onClick={handleNextStep}
-                className="rounded-md bg-emerald-800 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900"
+                className="rounded-xl bg-emerald-900 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-950"
               >
-                {t("next")}
+                {t("next")} →
               </button>
             </div>
           </section>
@@ -914,11 +986,13 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
         {step === 2 && (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             {/* Goal Form */}
-            <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs lg:col-span-5">
+            <section className="rounded-2xl border border-neutral-200/90 bg-white p-5 shadow-xs lg:col-span-5">
               <h2 className="text-lg font-bold text-neutral-900">
                 {goalForm.editingId ? t("editGoalTitle") : t("addGoalTitle")}
               </h2>
-              <p className="mt-1 text-xs text-neutral-500">{t("goalsSubtitle")}</p>
+              <p className="mt-1 text-xs text-neutral-500">
+                {t("goalsSubtitle")}
+              </p>
 
               <form onSubmit={handleSubmitGoal} className="mt-4 space-y-4">
                 <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
@@ -926,9 +1000,12 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   <select
                     value={goalForm.area}
                     onChange={(e) =>
-                      setGoalForm((p) => ({ ...p, area: e.target.value as LifeArea }))
+                      setGoalForm((p) => ({
+                        ...p,
+                        area: e.target.value as LifeArea,
+                      }))
                     }
-                    className="rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-sm font-normal"
+                    className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-normal"
                   >
                     {LIFE_AREAS.map((area) => (
                       <option key={area} value={area}>
@@ -938,9 +1015,8 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   </select>
                 </label>
 
-                {/* Explanatory guide for the selected life area */}
                 <div
-                  className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 text-xs"
+                  className="rounded-xl border border-neutral-200 bg-[#faf9f5] px-3.5 py-2.5 text-xs"
                   style={{
                     borderLeftWidth: 3,
                     borderLeftColor: theme.areas[goalForm.area].color,
@@ -962,9 +1038,12 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   <select
                     value={goalForm.kind}
                     onChange={(e) =>
-                      setGoalForm((p) => ({ ...p, kind: e.target.value as GoalKind }))
+                      setGoalForm((p) => ({
+                        ...p,
+                        kind: e.target.value as GoalKind,
+                      }))
                     }
-                    className="rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-sm font-normal"
+                    className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-normal"
                   >
                     <option value="milestone">{tKinds("milestone")}</option>
                     <option value="phase">{tKinds("phase")}</option>
@@ -984,14 +1063,14 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                         title: nextTitle,
                         short_label:
                           p.short_label === "" ||
-                          p.short_label === suggestShortLabel(p.title, 20)
+                            p.short_label === suggestShortLabel(p.title, 20)
                             ? suggestShortLabel(nextTitle, 20)
                             : p.short_label,
                       }));
                     }}
                     placeholder={t("goalTitlePlaceholder")}
                     maxLength={160}
-                    className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-normal"
                   />
                 </label>
 
@@ -1007,8 +1086,10 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                       }))
                     }
                     maxLength={20}
-                    placeholder={suggestShortLabel(goalForm.title, 20) || "Carrera 10K"}
-                    className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                    placeholder={
+                      suggestShortLabel(goalForm.title, 20) || "Carrera 10K"
+                    }
+                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-normal"
                   />
                   <span className="text-[11px] font-normal text-neutral-500">
                     {t("shortLabelHint")} ({goalForm.short_label.length}/20)
@@ -1025,7 +1106,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                       setGoalForm((p) => ({ ...p, why: e.target.value }))
                     }
                     placeholder={t("whyPlaceholder")}
-                    className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-normal"
                   />
                 </label>
 
@@ -1039,9 +1120,12 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                         max="2027-12-31"
                         value={goalForm.start_date}
                         onChange={(e) =>
-                          setGoalForm((p) => ({ ...p, start_date: e.target.value }))
+                          setGoalForm((p) => ({
+                            ...p,
+                            start_date: e.target.value,
+                          }))
                         }
-                        className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                        className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-normal"
                       />
                     </label>
 
@@ -1054,9 +1138,12 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                           max="2027-12-31"
                           value={goalForm.end_date}
                           onChange={(e) =>
-                            setGoalForm((p) => ({ ...p, end_date: e.target.value }))
+                            setGoalForm((p) => ({
+                              ...p,
+                              end_date: e.target.value,
+                            }))
                           }
-                          className="rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                          className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-normal"
                         />
                       </label>
                     )}
@@ -1072,10 +1159,13 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                         onChange={(e) =>
                           setGoalForm((p) => ({
                             ...p,
-                            frequency: e.target.value as "weekly" | "daily" | "monthly",
+                            frequency: e.target.value as
+                              | "weekly"
+                              | "daily"
+                              | "monthly",
                           }))
                         }
-                        className="rounded-md border border-neutral-300 bg-white px-2.5 py-2 text-sm font-normal"
+                        className="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm font-normal"
                       >
                         <option value="weekly">{t("freqWeekly")}</option>
                         <option value="daily">{t("freqDaily")}</option>
@@ -1096,11 +1186,10 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                                 key={dow}
                                 type="button"
                                 onClick={() => handleToggleDay(dow)}
-                                className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${
-                                  active
-                                    ? "border-emerald-800 bg-emerald-800 text-white"
+                                className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${active
+                                    ? "border-emerald-900 bg-emerald-900 text-white"
                                     : "border-neutral-300 bg-white text-neutral-700"
-                                }`}
+                                  }`}
                               >
                                 {tWeekdays(String(dow))}
                               </button>
@@ -1124,7 +1213,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                               dayOfMonth: Number(e.target.value) || 1,
                             }))
                           }
-                          className="w-28 rounded-md border border-neutral-300 px-2.5 py-2 text-sm font-normal"
+                          className="w-28 rounded-lg border border-neutral-300 px-3 py-2 text-sm font-normal"
                         />
                       </label>
                     )}
@@ -1134,7 +1223,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="submit"
-                    className="rounded-md bg-emerald-800 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-900"
+                    className="rounded-xl bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-950"
                   >
                     {goalForm.editingId ? t("saveGoal") : t("addGoal")}
                   </button>
@@ -1142,7 +1231,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                     <button
                       type="button"
                       onClick={() => setGoalForm(DEFAULT_GOAL_FORM)}
-                      className="rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm font-medium text-neutral-700"
+                      className="rounded-xl border border-neutral-300 bg-white px-3 py-2.5 text-sm font-medium text-neutral-700"
                     >
                       {t("cancelEdit")}
                     </button>
@@ -1151,45 +1240,49 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
               </form>
             </section>
 
-            {/* Right column: AI Assistant + List + Templates */}
+            {/* Right column: AI Assistant + Life Balance + List + Templates */}
             <div className="space-y-6 lg:col-span-7">
-              <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-xs">
-                <label className="block text-xs font-bold text-emerald-950">
-                  {t("aiPromptLabel")}
-                </label>
-                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+              <section className="rounded-2xl border border-emerald-900/15 bg-gradient-to-r from-emerald-50 to-white p-5 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-bold uppercase tracking-wide text-emerald-950">
+                    {t("aiPromptLabel")}
+                  </label>
+                  <span className="rounded-full bg-emerald-900/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-950">
+                    {isPt ? "IA + Livro Extra" : "IA + Libro Extra"}
+                  </span>
+                </div>
+                <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
                   <input
                     type="text"
                     maxLength={500}
                     value={aiInput}
                     onChange={(e) => setAiInput(e.target.value)}
                     placeholder={t("aiPromptPlaceholder")}
-                    className="flex-1 rounded-md border border-emerald-300 bg-white px-3 py-2 text-sm text-neutral-900"
+                    className="flex-1 rounded-lg border border-emerald-300/80 bg-white px-3.5 py-2.5 text-sm text-neutral-900 focus:border-emerald-700 focus:outline-none"
                   />
                   <button
                     type="button"
                     disabled={aiParseLoading || aiInput.trim().length < 3}
                     onClick={() => void handleAiParseGoals()}
-                    className="shrink-0 rounded-md bg-emerald-800 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-900 disabled:opacity-50"
+                    className="shrink-0 rounded-lg bg-emerald-900 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-950 disabled:opacity-50"
                   >
                     {aiParseLoading ? t("aiOrganizing") : t("aiOrganizeBtn")}
                   </button>
                 </div>
                 {aiParseNotice && (
                   <p
-                    className={`mt-2 text-xs font-medium ${
-                      aiParseNotice.kind === "ok"
+                    className={`mt-2 text-xs font-medium ${aiParseNotice.kind === "ok"
                         ? "text-emerald-900"
                         : "text-amber-800"
-                    }`}
+                      }`}
                   >
                     {aiParseNotice.text}
                   </p>
                 )}
               </section>
 
-              <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
+              <section className="rounded-2xl border border-neutral-200/90 bg-white p-5 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-lg font-bold text-neutral-900">
                     {t("goalsTitle")}
                   </h2>
@@ -1198,8 +1291,47 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   </span>
                 </div>
 
+                {/* Balance strip across 6 life areas */}
+                <div className="mt-3.5 flex flex-wrap gap-1.5">
+                  {LIFE_AREAS.map((area) => {
+                    const count = goalsByArea[area];
+                    const color = theme.areas[area].color;
+                    return (
+                      <button
+                        key={area}
+                        type="button"
+                        onClick={() => setGoalForm((p) => ({ ...p, area }))}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${count > 0
+                            ? "border-emerald-800/25 bg-emerald-50/70 text-neutral-900"
+                            : "border-neutral-200 bg-white text-neutral-500 hover:border-neutral-300"
+                          }`}
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: color }}
+                        />
+                        <span>{tAreas(area)}</span>
+                        <span className="rounded bg-white/90 px-1 text-[10px] font-bold text-neutral-700">
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 {store.goals.length === 0 ? (
-                  <p className="mt-4 text-sm text-neutral-500">{t("emptyGoals")}</p>
+                  <div className="mt-4 rounded-xl border border-dashed border-neutral-300 bg-[#faf9f5] p-5 text-center">
+                    <p className="text-sm text-neutral-600">{t("emptyGoals")}</p>
+                    <button
+                      type="button"
+                      onClick={handleLoadStarterPack}
+                      className="mt-3 rounded-lg border border-emerald-800 bg-white px-4 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-50"
+                    >
+                      {isPt
+                        ? "Carregar 3 metas base para testar"
+                        : "Cargar 3 metas base para probar"}
+                    </button>
+                  </div>
                 ) : (
                   <ul className="mt-4 space-y-2.5">
                     {store.goals.map((goal) => {
@@ -1207,7 +1339,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                       return (
                         <li
                           key={goal.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-neutral-200 p-3"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 p-3.5"
                           style={{
                             borderLeftWidth: 4,
                             borderLeftColor: visual.color,
@@ -1230,6 +1362,11 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                                   {goal.rule_config.short_label}
                                 </span>
                               )}
+                              {goal.rule_config?.ai_plan && (
+                                <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-900">
+                                  IA ✓
+                                </span>
+                              )}
                             </div>
                             <p className="mt-0.5 truncate text-sm font-semibold text-neutral-900">
                               {goal.title}
@@ -1240,14 +1377,14 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                             <button
                               type="button"
                               onClick={() => handleEditGoal(goal)}
-                              className="rounded border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
+                              className="rounded-md border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50"
                             >
                               {t("editGoal")}
                             </button>
                             <button
                               type="button"
                               onClick={() => store.removeGoal(goal.id)}
-                              className="rounded border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                              className="rounded-md border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
                             >
                               {t("deleteGoal")}
                             </button>
@@ -1260,7 +1397,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
               </section>
 
               {/* Curated templates */}
-              <section className="rounded-xl border border-neutral-200 bg-white p-5 shadow-xs">
+              <section className="rounded-2xl border border-neutral-200/90 bg-white p-5 shadow-xs">
                 <h2 className="text-base font-bold text-neutral-900">
                   {t("templatesTitle")}
                 </h2>
@@ -1281,11 +1418,10 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                         type="button"
                         disabled={alreadyAdded}
                         onClick={() => handleAddTemplate(tpl)}
-                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                          alreadyAdded
+                        className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${alreadyAdded
                             ? "cursor-default border-emerald-200 bg-emerald-50 text-emerald-800"
                             : "border-neutral-200 bg-white text-neutral-800 hover:border-emerald-700"
-                        }`}
+                          }`}
                       >
                         <span
                           className="h-2 w-2 rounded-full"
@@ -1303,26 +1439,63 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="rounded-md border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
+                  className="rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-50"
                 >
-                  {t("prev")}
+                  ← {t("prev")}
                 </button>
                 <button
                   type="button"
                   onClick={handleNextStep}
-                  className="rounded-md bg-emerald-800 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900"
+                  className="rounded-xl bg-emerald-900 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-950"
                 >
-                  {t("next")}
+                  {t("next")} →
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* STEP 3: Monthly quotes accordion + Live PDF Preview + 2 downloads + Hotmart */}
+        {/* STEP 3: Book Extra Banner + Action Controls + Monthly Quotes + Live PDF Preview */}
         {step === 3 && (
           <div className="space-y-6">
-            <section className="grid grid-cols-1 gap-5 rounded-xl border border-neutral-200 bg-white p-5 shadow-xs lg:grid-cols-12">
+            {/* Editorial Book Extra Card */}
+            <section className="grid grid-cols-1 items-center gap-5 rounded-2xl border border-emerald-900/15 bg-white p-5 shadow-xs md:grid-cols-12">
+              <div className="overflow-hidden rounded-xl border border-neutral-200 bg-[#f6f3ec] md:col-span-4">
+                <img
+                  src="/images/book-goals-2027.jpg"
+                  alt={
+                    isPt
+                      ? "Livro de metas personalizado 2027 com recomendações"
+                      : "Libro de metas personalizado 2027 con recomendaciones"
+                  }
+                  className="aspect-[4/3] w-full object-cover"
+                />
+              </div>
+              <div className="space-y-2.5 md:col-span-8">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                    {isPt ? "Extra incluído" : "Extra incluido"}
+                  </span>
+                  <span className="text-xs font-medium text-neutral-500">
+                    {isPt
+                      ? `${goalsWithAiPlan}/${store.goals.length} metas com plano e recomendações`
+                      : `${goalsWithAiPlan}/${store.goals.length} metas con plan y recomendaciones`}
+                  </span>
+                </div>
+                <h2 className="text-lg font-bold text-neutral-950 sm:text-xl">
+                  {isPt
+                    ? "Seu Calendário 2027 + Livro de Metas Personalizado"
+                    : "Tu Calendario 2027 + Libro de Metas Personalizado"}
+                </h2>
+                <p className="text-xs leading-relaxed text-neutral-600 sm:text-sm">
+                  {isPt
+                    ? "Revise as duas abas na prévia abaixo. Gere o plano com IA para enriquecer o livro com táticas, primeiros passos e plano B antes de abrir o checkout."
+                    : "Revisa ambas pestañas en la vista previa. Genera el plan con IA para enriquecer el libro con tácticas, primeros pasos y plan B antes de ir al checkout."}
+                </p>
+              </div>
+            </section>
+
+            <section className="grid grid-cols-1 gap-5 rounded-2xl border border-neutral-200/90 bg-white p-5 shadow-xs lg:grid-cols-12">
               <div className="space-y-3 lg:col-span-6">
                 <label className="flex flex-col gap-1 text-xs font-semibold text-neutral-700">
                   {t("emailLabel")}
@@ -1331,7 +1504,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                     value={store.email}
                     onChange={(e) => store.setEmail(e.target.value)}
                     placeholder={t("emailPlaceholder")}
-                    className="rounded-md border border-neutral-300 px-3 py-2 text-sm font-normal text-neutral-900"
+                    className="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-normal text-neutral-900"
                   />
                   <span className="text-xs font-normal text-neutral-500">
                     {t("emailHint")}
@@ -1349,16 +1522,15 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
 
                 {saveMessage && (
                   <p
-                    className={`text-xs font-medium ${
-                      saveState === "error" ? "text-red-700" : "text-emerald-800"
-                    }`}
+                    className={`text-xs font-medium ${saveState === "error" ? "text-red-700" : "text-emerald-800"
+                      }`}
                   >
                     {saveMessage}
                   </p>
                 )}
 
                 {checkoutMessage && (
-                  <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
+                  <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
                     {checkoutMessage}
                   </p>
                 )}
@@ -1370,7 +1542,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                     type="button"
                     onClick={() => void handleAiActionPlan()}
                     disabled={aiPlanLoading || store.goals.length === 0}
-                    className="rounded-md border border-emerald-700 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-50"
+                    className="rounded-xl border border-emerald-700 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100 disabled:opacity-50"
                   >
                     {aiPlanLoading
                       ? t("aiActionPlanLoading")
@@ -1381,7 +1553,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                     type="button"
                     onClick={() => void persistToServer()}
                     disabled={saveState === "saving"}
-                    className="rounded-md border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition hover:bg-neutral-50 disabled:opacity-60"
+                    className="rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm font-semibold text-neutral-800 transition hover:bg-neutral-50 disabled:opacity-60"
                   >
                     {saveState === "saving" ? t("saving") : t("saveDraft")}
                   </button>
@@ -1391,7 +1563,7 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                       type="button"
                       onClick={() => void handleUnlockCheckout()}
                       disabled={openingCheckout}
-                      className="rounded-md bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900 disabled:opacity-60"
+                      className="rounded-xl bg-emerald-900 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-950 disabled:opacity-60"
                     >
                       {openingCheckout ? t("openingCheckout") : t("unlockCta")}
                     </button>
@@ -1400,11 +1572,10 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
 
                 {aiPlanNotice && (
                   <p
-                    className={`text-xs font-medium ${
-                      aiPlanNotice.kind === "ok"
+                    className={`text-xs font-medium ${aiPlanNotice.kind === "ok"
                         ? "text-emerald-800"
                         : "text-amber-800"
-                    }`}
+                      }`}
                   >
                     {aiPlanNotice.text}
                   </p>
@@ -1415,13 +1586,13 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
                   onClick={() => setStep(2)}
                   className="text-xs font-semibold text-neutral-500 underline hover:text-neutral-800"
                 >
-                  {t("prev")}
+                  ← {t("prev")}
                 </button>
               </div>
             </section>
 
             {/* Optional collapsible accordion for the 12 monthly motivational phrases */}
-            <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xs">
+            <section className="overflow-hidden rounded-2xl border border-neutral-200/90 bg-white shadow-xs">
               <button
                 type="button"
                 onClick={() => setQuotesOpen((v) => !v)}
@@ -1491,13 +1662,11 @@ export function WizardView({ messages, locale, appOrigin }: WizardViewProps) {
               isPremium={store.isPremium}
               downloadLabel={t("downloadCalendarBtn")}
               actionBookLabel={t("downloadActionBookBtn")}
-              actionBookFileName={`mi-plan-accion-2027-${locale}-${store.paper_size}${
-                store.isPremium ? "" : "-preview"
-              }.pdf`}
+              actionBookFileName={`mi-plan-accion-2027-${locale}-${store.paper_size}${store.isPremium ? "" : "-preview"
+                }.pdf`}
               generatingLabel={tCommon("generating")}
-              fileName={`calendario-metas-2027-${locale}-${store.paper_size}${
-                store.isPremium ? "" : "-preview"
-              }.pdf`}
+              fileName={`calendario-metas-2027-${locale}-${store.paper_size}${store.isPremium ? "" : "-preview"
+                }.pdf`}
               labels={{
                 tabCalendar: t("previewTabCalendar"),
                 tabActionBook: t("previewTabActionBook"),

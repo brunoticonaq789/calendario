@@ -15,28 +15,28 @@ const PACK_ITEMS_ES = [
   },
   {
     code: "02",
+    title: "Libro de Metas Personalizado (Extra)",
+    desc: "Guía editorial armada con tus áreas y recomendaciones prácticas para sostener el año.",
+  },
+  {
+    code: "03",
     title: "Póster Anual 2027 (A3)",
     desc: "Todo el año de un vistazo para pared o escritorio sin perder el foco.",
   },
   {
-    code: "03",
+    code: "04",
     title: "Pack 12 Hojas Mensuales",
     desc: "Carta o A4 a tu elección, con inicio de semana en lunes o domingo.",
   },
   {
-    code: "04",
+    code: "05",
     title: "Código por Áreas de Vida",
     desc: "Color + símbolo geométrico para distinguir metas incluso en escala de grises.",
   },
   {
-    code: "05",
-    title: "Sistema Anti-Saturación",
-    desc: "Hitos, hábitos y fases trimestrales para mantener casillas limpias.",
-  },
-  {
     code: "06",
-    title: "Plantillas y QR de Reimpresión",
-    desc: "Arranca sin hoja en blanco y vuelve a abrir tu diseño cuando lo necesites.",
+    title: "Sistema Anti-Saturación y QR",
+    desc: "Hitos, hábitos y fases trimestrales más QR para reimprimir cuando quieras.",
   },
 ];
 
@@ -48,28 +48,28 @@ const PACK_ITEMS_PT = [
   },
   {
     code: "02",
+    title: "Livro de Metas Personalizado (Extra)",
+    desc: "Guia editorial montado com suas áreas e recomendações práticas para o ano.",
+  },
+  {
+    code: "03",
     title: "Pôster Anual 2027 (A3)",
     desc: "O ano inteiro em um olhar para parede ou mesa sem perder o foco.",
   },
   {
-    code: "03",
+    code: "04",
     title: "Pack 12 Folhas Mensais",
     desc: "Carta ou A4 à sua escolha, com semana começando na segunda ou domingo.",
   },
   {
-    code: "04",
+    code: "05",
     title: "Código por Áreas da Vida",
     desc: "Cor + símbolo geométrico legível até mesmo em escala de cinza.",
   },
   {
-    code: "05",
-    title: "Sistema Anti-Saturação",
-    desc: "Marcos, hábitos e fases trimestrais para manter os dias limpos.",
-  },
-  {
     code: "06",
-    title: "Modelos e QR de Reimpressão",
-    desc: "Comece sem folha em branco e reabra seu layout quando quiser.",
+    title: "Sistema Anti-Saturação e QR",
+    desc: "Marcos, hábitos e fases trimestrais mais QR para reimprimir quando quiser.",
   },
 ];
 
@@ -83,55 +83,75 @@ export async function LandingView({ locale }: LandingViewProps) {
 
   const ui = {
     topBar: isPt
-      ? "Produto 100% digital · Acesso imediato à ferramenta web e PDFs vetoriais"
-      : "Producto 100% digital · Acceso inmediato a la herramienta web y PDFs vectoriales",
+      ? "Produto 100% digital · Calendário + Livro de Metas Personalizado em PDF"
+      : "Producto 100% digital · Calendario + Libro de Metas Personalizado en PDF",
     kicker: isPt
-      ? "Ferramenta Web + Pack Imprimível"
-      : "Herramienta Web + Pack Imprimible",
-    h1Prefix: isPt ? "Quantas metas de janeiro sobrevivem a " : "¿Cuántas metas de enero sobreviven a ",
+      ? "Ferramenta Web + Livro Personalizado + Pack Imprimível"
+      : "Herramienta Web + Libro Personalizado + Pack Imprimible",
+    h1Prefix: isPt
+      ? "Quantas metas de janeiro sobrevivem a "
+      : "¿Cuántas metas de enero sobreviven a ",
     h1Highlight: isPt ? "fevereiro?" : "febrero?",
     lead: isPt
-      ? "Quase nunca é falta de disciplina: é anotar tudo em uma nota esquecida. Transforme seus propósitos em um mapa visual diário."
-      : "Casi nunca es falta de disciplina: es anotarlo en una nota olvidada. Convierte tus propósitos en un mapa visual diario.",
+      ? "Não é só um calendário na parede: você cria seu mapa 2027 e recebe um livro de metas personalizado com recomendações para não travar no meio do caminho."
+      : "No es solo un calendario en la pared: armas tu mapa 2027 y recibes un libro de metas personalizado con recomendaciones para no soltarlo a mitad de año.",
     checks: isPt
       ? [
-        "Monte seu calendário personalizado em minutos no navegador.",
-        "Baixe pronto para imprimir a cores com nitidez profissional.",
-        "Sem instalar nada, adaptado às suas áreas de vida.",
+        "Calendário visual 2027 + livro personalizado com recomendações por área.",
+        "PDFs prontos para imprimir a cores com nitidez profissional.",
+        "Sem instalar nada, adaptado ao seu ritmo e idioma.",
       ]
       : [
-        "Crea tu calendario personalizado en minutos desde tu navegador.",
-        "Descárgalo listo para imprimir a todo color con nitidez profesional.",
-        "Sin instalar nada, adaptado a tus áreas de vida.",
+        "Calendario visual 2027 + libro personalizado con recomendaciones por área.",
+        "PDFs listos para imprimir a todo color con nitidez profesional.",
+        "Sin instalar nada, adaptado a tu ritmo e idioma.",
       ],
-    ctaMain: isPt ? "Criar Meu Calendário 2027" : "Crear Mi Calendario 2027",
+    ctaMain: isPt ? "Criar Meu Calendário e Livro" : "Crear Mi Calendario y Libro",
     ctaSub: isPt
       ? "Pagamento único · Acesso imediato · Garantia Hotmart"
       : "Pago único · Acceso inmediato · Garantía Hotmart",
-    photoCaption: isPt ? "Formato A3 · 12 Meses" : "Formato A3 · 12 Meses",
+    photoCaption: isPt ? "Formato A3 + Livro 2027" : "Formato A3 + Libro 2027",
     photoBadge: isPt ? "Vetorial 300 DPI" : "Vectorial 300 DPI",
+    bookTag: isPt ? "O EXTRA QUE FAZ A DIFERENÇA" : "EL EXTRA QUE CAMBIA EL JUEGO",
+    bookTitle: isPt
+      ? "Um livro de metas feito sob medida — com recomendações reais"
+      : "Un libro de metas a tu medida — con recomendaciones reales",
+    bookDesc: isPt
+      ? "Enquanto o calendário mantém o foco diário na parede, o livro aprofunda o porquê: desdobra prioridades, sugere próximos passos e dá ajustes práticos quando a rotina aperta."
+      : "Mientras el calendario sostiene el foco diario en la pared, el libro baja a tierra el cómo: ordena prioridades, sugiere pasos concretos y te da ajustes cuando la semana se complica.",
+    bookBullets: isPt
+      ? [
+        "Leitura guiada alinhada às metas que você gerou.",
+        "Recomendações de ritmo, revisão mensal e plano B.",
+        "Formato limpo para ler no tablet ou imprimir como caderno.",
+      ]
+      : [
+        "Lectura guiada alineada a las metas que creaste.",
+        "Recomendaciones de ritmo, revisión mensual y plan B.",
+        "Formato limpio para leer en tablet o imprimir como cuadernillo.",
+      ],
     whyTitle: isPt
       ? "Por que falham os propósitos de ano novo?"
       : "¿Por qué fallan los propósitos de año nuevo?",
     whyDesc: isPt
-      ? "O que está fora da vista sai da mente. Seu cérebro precisa de um lembrete ambiental claro — não de mais uma aba fechada."
-      : "Lo que está fuera de la vista sale de la mente. Tu cerebro necesita un recordatorio ambiental claro, no otra pestaña cerrada.",
+      ? "O que está fora da vista sai da mente. Seu cérebro precisa de um lembrete ambiental claro e de um guia para executar."
+      : "Lo que está fuera de la vista sale de la mente. Tu cerebro necesita un recordatorio visible y una guía para ejecutar.",
     packTitle: isPt ? "O que inclui o seu Pack 2027?" : "¿Qué incluye tu Pack 2027?",
     stepsTitle: isPt ? "Como funciona em 3 passos" : "Cómo funciona en 3 pasos",
     steps: isPt
       ? [
         { n: "01", title: "Insira seus dados", desc: "Escreva seu nome e metas manualmente ou use modelos prontos." },
-        { n: "02", title: "Pré-visualize seu ano", desc: "Ajuste áreas, cores e início da semana na prévia real." },
-        { n: "03", title: "Baixe e imprima", desc: "PDFs vetoriais sem marca d'água prontos para casa ou gráfica." },
+        { n: "02", title: "Pré-visualize seu ano", desc: "Ajuste áreas, cores e o livro de recomendações na prévia." },
+        { n: "03", title: "Baixe e imprima", desc: "Receba calendário e livro em PDF sem marca d'água." },
       ]
       : [
         { n: "01", title: "Ingresa tus datos", desc: "Escribe tu nombre y metas a mano o parte de plantillas listas." },
-        { n: "02", title: "Previsualiza tu año", desc: "Ajusta áreas, colores e inicio de semana en la vista real." },
-        { n: "03", title: "Descarga e imprime", desc: "PDFs vectoriales sin marca de agua listos para casa o imprenta." },
+        { n: "02", title: "Previsualiza tu año", desc: "Ajusta áreas, colores y recomendaciones en la vista previa." },
+        { n: "03", title: "Descarga e imprime", desc: "Recibe calendario y libro en PDF sin marca de agua." },
       ],
     offerTitle: isPt
-      ? "Comece a desenhar o seu 2027 hoje"
-      : "Comienza a diseñar tu 2027 hoy",
+      ? "Monte seu Calendário + Livro 2027 hoje"
+      : "Arma tu Calendario + Libro 2027 hoy",
     offerNote: isPt
       ? "Importante: produto digital (não inclui envio físico de itens impressos)."
       : "Importante: producto digital (no incluye envío físico de piezas impresas).",
@@ -139,12 +159,10 @@ export async function LandingView({ locale }: LandingViewProps) {
 
   return (
     <div className="min-h-screen bg-[#f6f3ec] text-neutral-900">
-      {/* Cinta superior */}
       <div className="bg-[#041819] px-4 py-2 text-center text-xs font-medium text-emerald-200">
         {ui.topBar}
       </div>
 
-      {/* Header */}
       <header className="sticky top-0 z-30 border-b border-emerald-950/15 bg-[#062324]/95 text-white backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
@@ -182,7 +200,7 @@ export async function LandingView({ locale }: LandingViewProps) {
         </div>
       </header>
 
-      {/* Hero con imagen real integrada */}
+      {/* Hero */}
       <section className="bg-gradient-to-br from-[#062324] via-[#0b4f3a] to-[#06382b] text-white">
         <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:py-20">
           <div className="lg:col-span-7">
@@ -229,7 +247,7 @@ export async function LandingView({ locale }: LandingViewProps) {
               <div className="overflow-hidden rounded-xl bg-[#f6f3ec]">
                 <img
                   src="/images/hero-calendar-2027.jpg"
-                  alt="Calendario personalizado Metas 2027"
+                  alt="Calendario personalizado y libro de metas 2027"
                   className="aspect-[4/5] w-full object-cover object-top"
                 />
               </div>
@@ -240,6 +258,65 @@ export async function LandingView({ locale }: LandingViewProps) {
                 </span>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Extra editorial: Libro personalizado con recomendaciones */}
+      <section className="mx-auto max-w-6xl px-4 pt-16 sm:px-6">
+        <div className="grid grid-cols-1 items-center gap-8 rounded-3xl border border-emerald-900/15 bg-white p-7 shadow-sm lg:grid-cols-12 lg:p-10">
+          <div className="lg:col-span-6">
+            <span className="inline-block rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold tracking-wide text-emerald-900">
+              {ui.bookTag}
+            </span>
+            <h2 className="mt-4 text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
+              {ui.bookTitle}
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-neutral-600 sm:text-base">
+              {ui.bookDesc}
+            </p>
+            <ul className="mt-5 space-y-2.5 text-sm text-neutral-800">
+              {ui.bookBullets.map((b) => (
+                <li key={b} className="flex items-start gap-2.5">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-700" />
+                  <span>{b}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6 flex flex-wrap items-center gap-2 text-xs font-semibold text-emerald-900">
+              <span className="rounded-md bg-emerald-50 px-2.5 py-1 ring-1 ring-emerald-900/15">
+                {isPt ? "PDF Extra · Recomendações" : "PDF Extra · Recomendaciones"}
+              </span>
+              <span className="rounded-md bg-neutral-100 px-2.5 py-1 text-neutral-700">
+                {isPt ? "Revisão mensal + Plano B" : "Revisión mensual + Plan B"}
+              </span>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6">
+            <figure className="overflow-hidden rounded-2xl border border-neutral-200 bg-[#f6f3ec] p-3 shadow-md">
+              <div className="overflow-hidden rounded-xl">
+                <img
+                  src="/images/book-goals-2027.jpg"
+                  alt={
+                    isPt
+                      ? "Livro de metas personalizado 2027 com recomendações"
+                      : "Libro de metas personalizado 2027 con recomendaciones"
+                  }
+                  className="aspect-[4/3] w-full object-cover transition duration-500 hover:scale-[1.02]"
+                />
+              </div>
+              <figcaption className="mt-3 flex items-center justify-between px-1 text-xs text-neutral-600">
+                <span>
+                  {isPt
+                    ? "Caderno editorial com recomendações por área"
+                    : "Cuadernillo editorial con recomendaciones por área"}
+                </span>
+                <span className="font-semibold text-emerald-900">
+                  {isPt ? "Pronto p/ imprimir" : "Listo p/ imprimir"}
+                </span>
+              </figcaption>
+            </figure>
           </div>
         </div>
       </section>
